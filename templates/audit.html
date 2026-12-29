@@ -11,6 +11,52 @@
   <p>Read-only overview of the live cleanup configuration</p>
 </div>
 
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Channel Coverage</span>
+    <form method="get" action="{{ url_for('audit_page') }}">
+      <label><input type="checkbox" name="coverage" value="unwatched" {% if unwatched_only %}checked{% endif %}> Unwatched only</label>
+      <button type="submit" class="btn">Apply</button>
+    </form>
+  </div>
+  {% if coverage_available %}
+  <p>{{ coverage_summary.watched }} watched · {{ coverage_summary.excluded }} excluded · {{ coverage_summary.unwatched }} unwatched</p>
+  <p>Text channels known to the bot, refreshed when this page loads. Watched indicates configured cleanup coverage; permissions may still prevent cleanup.</p>
+  {% if unwatched_only and not coverage_summary.unwatched %}
+  <p>No unwatched text channels.</p>
+  {% elif not coverage_groups %}
+  <p>No known text channels or categories.</p>
+  {% endif %}
+  {% for group in coverage_groups %}
+  {% if not unwatched_only or group.unwatched %}
+  <h2>{{ group.name }}</h2>
+  <p>{{ group.channels|length }} text channels · {{ group.unwatched }} unwatched</p>
+  {% if group.channels %}
+  <table>
+    <thead><tr><th>Channel</th><th>Status</th><th>Retention</th><th>Configuration</th></tr></thead>
+    <tbody>
+      {% for channel in group.channels %}
+      {% if not unwatched_only or channel.status == "unwatched" %}
+      <tr>
+        <td>#{{ channel.name }} <span class="mono">({{ channel.id }})</span></td>
+        <td{% if channel.status == "unwatched" %} style="color:var(--warning)"{% endif %}>{{ channel.status|capitalize }}</td>
+        <td>{{ (channel.days|string + 'd') if channel.days is not none else '—' }}</td>
+        <td>{{ channel.source }}</td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No text channels in this category.</p>
+  {% endif %}
+  {% endif %}
+  {% endfor %}
+  {% else %}
+  <p>Channel coverage is unavailable until the bot is connected to Discord. Reload this page after it connects.</p>
+  {% endif %}
+</div>
+
 <div class="stat-grid" style="margin-bottom:1.5rem">
   <div class="stat-box">
     <div class="stat-value">{{ audit_summary.configured }}</div>
@@ -124,6 +170,7 @@
 
 <template id="help-audit">
   <h2>Retention Audit Help</h2>
+  <p>Channel Coverage lists known text channels by Discord category, including channels inherited from a configured category. Use Unwatched only to find gaps. Excluded channels are intentionally skipped. Channels absent from the bot’s Discord cache, threads, and non-text channels are outside this view.</p>
   <p>This page shows the live cleanup configuration in one place. Use it to spot retention overrides, deep-clean channels, exclusions, and report controls without digging through the raw YAML.</p>
 </template>
 {% endblock %}

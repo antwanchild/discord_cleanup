@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Show watched, excluded, and unwatched text channels by Discord category on the Audit page, with coverage counts and an unwatched-only filter to find cleanup gaps.
+
 ### Changed
 
 - Test the Docker image's Python minor version and its predecessor on every PR, including real dependency imports and Docker builds. Development and release tooling follow the Dockerfile, so Dependabot's Python upgrades automatically update compatibility checks.

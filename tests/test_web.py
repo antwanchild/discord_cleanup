@@ -416,6 +416,58 @@ class WebConfigTests(unittest.TestCase):
         self.assertIn(b"Showing warning", response.data)
         self.assertIn(b"history-456", response.data)
 
+    def test_coverage_render_filter_refresh_and_disconnected_state(self):
+        config = self._config_stub()
+        config.raw_channels = [{"id": 1, "days": 7}]
+        channel = types.SimpleNamespace(id=1, name="watched-channel", category=None)
+        guild = types.SimpleNamespace(
+            categories=[], text_channels=[channel], get_channel=lambda _id: channel
+        )
+        bot = types.SimpleNamespace(guilds=[guild], is_ready=lambda: True)
+        with isolated_module_import(
+            "web",
+            {
+                "config": config,
+                "config_utils": types.SimpleNamespace(
+                    list_channel_backups=lambda: [], list_env_backups=lambda: []
+                ),
+                "cleanup": types.SimpleNamespace(
+                    build_channel_map=lambda *_a: {1: {"days": 7}}
+                ),
+                "utils": self._utils_stub(get_bot=lambda: bot),
+                "stats": types.SimpleNamespace(
+                    list_stats_backups=lambda: [],
+                    load_stats=lambda: {},
+                    load_last_run=lambda: None,
+                    load_monthly_report_source=lambda: None,
+                ),
+                "api": self._api_stub(),
+                "admin": self._admin_stub(),
+            },
+        ) as web_module:
+            client = web_module.app.test_client()
+            response = client.get("/audit")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(b"1 watched", response.data)
+            self.assertIn(
+                b"No unwatched text channels",
+                client.get("/audit?coverage=unwatched").data,
+            )
+            guild.text_channels.append(
+                types.SimpleNamespace(id=2, name="<new-channel>", category=None)
+            )
+            response = client.get("/audit?coverage=unwatched")
+            self.assertIn(b"1 unwatched", response.data)
+            coverage = response.data.split(b"Live Retention Map")[0]
+            self.assertNotIn(b"#watched-channel", coverage)
+            self.assertIn(b"&lt;new-channel&gt;", coverage)
+            bot.is_ready = lambda: False
+            response = client.get("/audit")
+            self.assertIn(b"coverage is unavailable", response.data)
+            self.assertNotIn(b"0 unwatched", response.data)
+            bot.guilds = []
+            self.assertEqual(client.get("/audit").status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()
