@@ -15,7 +15,7 @@
   <div class="card-header">
     <span class="card-title">Channel Coverage</span>
     <nav aria-label="Channel coverage filter" style="display:flex; gap:0.5rem; flex-wrap:wrap">
-      <a id="coverage-all" href="{{ url_for('audit_page') }}" class="btn {{ 'btn-ghost' if unwatched_only else 'btn-primary' }}"{% if not unwatched_only %} aria-current="page"{% endif %}>All channels</a>
+      <a id="coverage-all" href="{{ url_for('audit_page', coverage='all') }}" class="btn {{ 'btn-ghost' if unwatched_only else 'btn-primary' }}"{% if not unwatched_only %} aria-current="page"{% endif %}>All channels</a>
       <a id="coverage-unwatched" href="{{ url_for('audit_page', coverage='unwatched') }}" class="btn {{ 'btn-primary' if unwatched_only else 'btn-ghost' }}"{% if unwatched_only %} aria-current="page"{% endif %}>Unwatched only</a>
     </nav>
   </div>
@@ -170,7 +170,7 @@
 
 <template id="help-audit">
   <h2>Retention Audit Help</h2>
-  <p>Channel Coverage lists known text channels by Discord category, including channels inherited from a configured category. Use Unwatched only to find gaps. Excluded channels are intentionally skipped. Channels absent from the bot’s Discord cache, threads, and non-text channels are outside this view.</p>
+  <p>Channel Coverage lists known text channels by Discord category, including channels inherited from a configured category. The page opens with Unwatched only selected to highlight gaps. Choose All channels to include watched and excluded channels. Excluded channels are intentionally skipped. Channels absent from the bot’s Discord cache, threads, and non-text channels are outside this view.</p>
   <p>This page shows the live cleanup configuration in one place. Use it to spot retention overrides, deep-clean channels, exclusions, and report controls without digging through the raw YAML.</p>
 </template>
 {% endblock %}

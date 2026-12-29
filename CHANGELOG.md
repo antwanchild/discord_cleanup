@@ -6,7 +6,7 @@
 
 ### Fixed
 
-- Apply the Audit page’s unwatched filter with a single click, including from the unwatched count, and provide a clear link back to all channels.
+- Open the Audit page with unwatched channels selected, apply coverage filters with a single click, and provide a clear link back to all channels.
 
 ## [v5.12.2] - 2026-12-29
 
