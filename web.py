@@ -468,6 +468,9 @@ def audit_page():
     context = _get_status_context()
     bot = get_bot()
     audit_rows = []
+    coverage_summary = {"watched": 0, "excluded": 0, "unwatched": 0}
+    coverage_groups = []
+    coverage_available = bool(bot and bot.is_ready() and bot.guilds)
     summary = {
         "configured": 0,
         "categories": 0,
@@ -481,9 +484,14 @@ def audit_page():
         "report_groups": 0,
     }
 
-    if bot and bot.guilds:
+    if bot and coverage_available:
+        from audit import build_channel_coverage
+
         guild = bot.guilds[0]
         channel_map = build_channel_map(guild)
+        coverage_summary, coverage_groups = build_channel_coverage(
+            guild, cfg.raw_channels, channel_map
+        )
         excluded_ids = {ch["id"] for ch in cfg.raw_channels if ch.get("exclude", False)}
         notification_groups = {
             ch.get("notification_group")
@@ -602,6 +610,10 @@ def audit_page():
             )
 
     audit_rows.sort(key=lambda row: (row["category"], row["name"]))
+    context["coverage_available"] = coverage_available
+    context["coverage_summary"] = coverage_summary
+    context["coverage_groups"] = coverage_groups
+    context["unwatched_only"] = request.args.get("coverage") == "unwatched"
     context["audit_summary"] = summary
     context["audit_rows"] = audit_rows
     return render_template("audit.html", **context)

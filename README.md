@@ -233,6 +233,8 @@ The Config page supports preview-before-save for `channels.yml`, validate-before
 
 The Stats page includes a per-channel history timeline plus a click-through drilldown, a monthly report snapshot panel for checking the resolved Discord report data, the Schedule page supports blackout dates and weekday skips, and the Audit page provides a read-only retention review of the live cleanup configuration.
 
+The Audit page also lists text channels known to the bot by Discord category, with watched, excluded, and unwatched counts and an **Unwatched only** filter. Watched channels show effective retention and whether configuration is direct or inherited. Coverage refreshes when the page loads; it requires a connected bot and does not include channels absent from its Discord cache, threads, or non-text channels. This view does not change cleanup settings or verify cleanup permissions.
+
 The dashboard also shows the active cleanup run owner when a run is in progress, which makes it easier to tell whether a scheduler, slash command, or web action is holding the cleanup lock. It now also surfaces the most recent startup path-check results and recent notification fallback activity. The Stats page shows the 10 most recent stats backups and the 10 most recent last-run backups, plus `channels.yml` backups, and the API exposes them at `GET /api/backups/stats`, `GET /api/backups/channels`, and `GET /api/monthly-report-source`.
 
 Regression tests cover validation, schedule persistence, config reloads, and run-lock behavior. See the `tests/` directory for the current suite.
