@@ -13,6 +13,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  python-versions:
+    runs-on: ubuntu-latest
+    outputs:
+      supported: ${{ steps.versions.outputs.supported }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+          check-latest: true
+
+      - name: Validate Python support and read test matrix
+        id: versions
+        run: python -m scripts.update_python matrix
+
   actionlint:
     runs-on: ubuntu-latest
 
@@ -77,11 +96,12 @@ jobs:
 
   tests:
     name: tests (Python ${{ matrix.python-version }})
+    needs: python-versions
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.14", "3.15"]
+        python-version: ${{ fromJSON(needs.python-versions.outputs.supported) }}
 
     steps:
       - name: Checkout code

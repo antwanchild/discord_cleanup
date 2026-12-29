@@ -6,8 +6,9 @@ This is a Python Discord bot that removes old messages on a schedule, with a
 Flask admin UI, JSON API, statistics, backups, and Discord reports. Docker is the
 primary deployment target. Use Python 3.15 to match Docker and `.python-version`.
 Supported source runtimes are CPython 3.14 and 3.15. CI runs the full test suite
-on both; tooling and release workflows use `.python-version`. Python 3.13 and
-older, and prerelease interpreters, are outside the project's support scope.
+on both using `.python-versions.json`; tooling and release workflows use
+`.python-version`. Python 3.13 and older, and prerelease interpreters, are outside
+the project's support scope.
 
 Read `README.md` for development and releases, `docs/SETUP.md` for configuration
 and deployment, `docs/API.md` for endpoints, and `SECURITY.md` for security guidance.
@@ -28,6 +29,8 @@ and deployment, `docs/API.md` for endpoints, and `SECURITY.md` for security guid
   with stub dependencies, and `tests/stats_support.py` provides stats helpers.
 - `scripts/changelog.py`: release preparation and release-note extraction.
 - `.github/workflows/`: CI, release preparation, publishing, and notifications.
+- `scripts/update_python.py`: support-data validation and coordinated Python
+  upgrade proposals; `.github/workflows/python-update.yml` opens weekly PRs.
 - `.github/actions/discord-result/`: shared Discord workflow notification action
   and its jq release-note formatter.
 
@@ -89,12 +92,14 @@ CI runs the full suite on Python 3.14 and 3.15, checks real runtime dependency
 imports, and builds the Docker image without publishing it. The container smoke
 check verifies the image's Python version and dependency imports with networking
 disabled; it does not start the bot or send Discord notifications. Keep
-`.python-version`, the Docker base image, the test matrix, and support docs aligned
-when changing Python versions. Support the two newest stable CPython minor
-releases while they receive upstream bug fixes; review the matrix when a new
-stable minor release appears. `.python-version` is updated through review, not
-automatically. CI uses `check-latest: true` to select the latest patch in each
-requested series; local environments do not upgrade automatically.
+`.python-version`, `.python-versions.json`, the Docker base image, and support docs
+aligned when changing Python versions. Support the two newest stable CPython
+minor releases while they receive upstream bug fixes. The weekly Python updater
+proposes new stable minor releases in one reviewable PR and explicitly dispatches
+CI; it does not enable auto-merge. Use `python -m scripts.update_python update
+--dry-run` for a read-only preview. Do not rewrite historical changelog entries.
+CI uses `check-latest: true` for the latest patch in each requested series; local
+environments do not upgrade automatically.
 
 Pre-commit hooks check whitespace, final newlines, YAML, Black, Ruff `F`, and
 Pyright. The pre-push hook runs the full test suite, including documentation-only

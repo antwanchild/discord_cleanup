@@ -38,6 +38,8 @@ An automated Discord bot that cleans up old messages from configured channels on
 ├── healthcheck.py                  # Docker health check script
 ├── entrypoint.sh                   # PUID/PGID entrypoint script
 ├── requirements.txt                # Python dependencies
+├── .python-version                 # Default Python minor version
+├── .python-versions.json            # Supported Python minor versions for CI
 ├── Dockerfile                      # Docker image definition
 ├── VERSION                         # Current version number
 ├── LICENSE                         # MIT License
@@ -56,6 +58,7 @@ An automated Discord bot that cleans up old messages from configured channels on
     │   └── feature_request.yml
     └── workflows/
         ├── ci.yml                     # Validation on PRs and feature-branch pushes
+        ├── python-update.yml          # Weekly coordinated Python upgrade PRs
         ├── release-prep.yml            # Create a release branch and prep VERSION/CHANGELOG
         ├── docker-publish.yml          # Build and publish workflow after merge
         ├── discord-notify.yml          # Build success/failure notifications
@@ -79,8 +82,8 @@ Pull requests, reusable release checks, and manual CI runs validate changes by:
 6. Running `ruff` lint and security checks — warns on issues, build continues
 
 Run the suite locally with Python 3.15, matching Docker and the default CI tools.
-Tooling and release workflows read `.python-version`; the test job uses the
-supported-version matrix:
+Tooling and release workflows read `.python-version`; the test matrix reads
+`.python-versions.json`:
 
 ```sh
 python3.15 -m pip install -r requirements-test.txt
@@ -152,7 +155,8 @@ The runtime import test uses a fresh interpreter with the installed dependencies
 so tests that stub Discord cannot hide Python compatibility problems in those
 libraries. The Docker smoke check bypasses the entrypoint and disables networking;
 it verifies imports without starting the bot or touching a Discord server. Keep
-`.python-version` and the Docker base image aligned when upgrading Python.
+`.python-version`, `.python-versions.json`, and the Docker base image aligned when
+upgrading Python.
 
 ### Python version support
 
@@ -163,17 +167,39 @@ real dependency import check on both supported versions.
 Our policy is to support the two newest stable CPython minor releases while they
 receive [upstream bug fixes](https://devguide.python.org/versions/). Python 3.13
 and older, and prerelease interpreters, are outside this project's support scope,
-even when an older release still receives upstream security fixes. Review the
-matrix when a new stable Python minor version is released.
+even when an older release still receives upstream security fixes.
 
-`.python-version` is a checked-in default, not an automatic updater. Its `3.15`
-selector stays unchanged when a new patch or minor release appears. All Python
-setup steps use `check-latest: true`, so CI selects the latest available patch
-within each requested minor series. Existing local virtual environments are not
-upgraded automatically. Minor upgrades require a reviewed change to
-`.python-version`, the Docker base image, the test matrix, and the support docs;
-the Docker smoke check rejects an image/default-version mismatch. The current
-Dependabot configuration does not update `.python-version`.
+`.python-version` records the default minor version; `.python-versions.json`
+records the supported versions used by CI. All Python setup steps use
+`check-latest: true` to select the latest available patch in each requested
+series. Existing virtual environments and deployed containers do not upgrade
+automatically.
+
+The **Update Python Support** workflow checks every Monday at 09:17 UTC. When a
+new stable Python 3 minor release is available in the official GitHub Actions
+Python manifest and its Docker slim tag exists, it opens or refreshes one PR on
+`automation/python-support`. That PR updates both version files, the Docker base
+image, support docs, and Unreleased notes together. Prereleases and downgrades are
+rejected; patch releases need no version-file changes. Dependabot leaves Python
+base-image minor and major upgrades to this workflow.
+
+The updater uses `GITHUB_TOKEN` and explicitly dispatches CI on the proposal's
+branch, because token-created PRs do not normally trigger pull-request workflows.
+The entire supported-version test matrix and Docker build/import checks run
+before review. The updater does not enable auto-merge. In repository settings,
+**Actions → General → Workflow permissions → Allow GitHub Actions to create and
+approve pull requests** must be enabled; no additional secret is needed.
+
+You can also run **Update Python Support** manually. Its default dry-run mode
+only previews the diff; turn that option off to create or refresh the upgrade
+PR. To preview locally without writing files:
+
+```sh
+python -m scripts.update_python update --dry-run
+```
+
+The CI support-data check rejects an invalid range or a default/image mismatch.
+The weekly workflow starts running after it is merged into `main`.
 
 ---
 
@@ -260,6 +286,10 @@ Dependabot is configured to check for updates weekly across three ecosystems:
 - `docker` — Base image updates
 
 Patch and minor updates are automatically merged via `dependabot-automerge.yml`. Major updates open a PR with a comment requesting manual review.
+
+Python base-image minor and major upgrades are excluded from Dependabot so the
+weekly Python updater can propose the default, supported versions, image, and
+documentation together for review.
 
 ---
 
