@@ -317,155 +317,81 @@ async def purge_channel(
         f"{'[DRY RUN] ' if dry_run else ''}Starting purge on #{channel.name} | Days: {days_old} | Deep clean: {deep_clean}"
     )
 
-    # Bulk delete — messages between retention cutoff and 14 days old
-    while True:
-        try:
-            messages_to_delete = []
-            async for msg in channel.history(limit=100, before=cutoff):
-                if msg.created_at > bulk_cutoff:
-                    messages_to_delete.append(msg)
-                    if (
-                        oldest_message_date is None
-                        or msg.created_at < oldest_message_date
-                    ):
-                        oldest_message_date = msg.created_at
-
-            if not messages_to_delete:
-                log.info(
-                    f"#{channel.name} — bulk delete complete | Total: {total_deleted}"
-                )
-                break
-
-            if dry_run:
-                total_deleted += len(messages_to_delete)
-                log.info(
-                    f"[DRY RUN] #{channel.name} — would bulk delete {len(messages_to_delete)} | Running total: {total_deleted}"
-                )
-                break
-            else:
-                if len(messages_to_delete) == 1:
-                    await messages_to_delete[0].delete()
-                else:
-                    await channel.delete_messages(messages_to_delete)
-                total_deleted += len(messages_to_delete)
-                log.info(
-                    f"#{channel.name} — bulk deleted {len(messages_to_delete)} | Running total: {total_deleted}"
-                )
-                await asyncio.sleep(1.5)
-
-        except asyncio.CancelledError:
-            log.info(f"#{channel.name} — task cancelled, stopping")
-            break
-        except discord.Forbidden:
-            log.error(f"#{channel.name} — Forbidden. Check bot permissions.")
-            return {
-                "count": -1,
-                "rate_limits": 0,
-                "oldest": None,
-                "days": days_old,
-                "deep_clean": deep_clean,
-                "error": "Forbidden — check bot permissions",
-            }
-        except discord.errors.HTTPException as e:
-            if e.status == 429:
-                rate_limit_count += 1
-                retry_after = getattr(e, "retry_after", RETRY_DELAY)
-                log.warning(
-                    f"#{channel.name} — rate limited (#{rate_limit_count}), retrying in {retry_after:.1f}s"
-                )
-                await asyncio.sleep(retry_after)
-            else:
-                log.error(f"#{channel.name} — HTTP error during bulk delete: {e}")
-                break
-
-    # Deep clean — individual deletion for messages older than 14 days
-    if deep_clean:
-        log.info(
-            f"{'[DRY RUN] ' if dry_run else ''}#{channel.name} — starting deep clean"
-        )
-        deep_deleted = 0
-
+    error = None
+    # Real deletion re-reads the remaining messages after each batch. Dry runs
+    # advance a message cursor instead, since they leave history unchanged.
+    for phase, before, limit in (
+        ("bulk delete", cutoff, 100),
+        ("deep clean", min(cutoff, bulk_cutoff), 50),
+    ):
+        if phase == "deep clean" and not deep_clean:
+            continue
         while True:
             try:
-                old_messages = []
-                async for msg in channel.history(limit=50, before=bulk_cutoff):
-                    if msg.created_at < cutoff:
-                        old_messages.append(msg)
+                messages = []
+                async for msg in channel.history(limit=limit, before=before):
+                    if phase == "bulk delete" and msg.created_at <= bulk_cutoff:
+                        break
+                    messages.append(msg)
+                if not messages:
+                    break
+
+                if dry_run:
+                    total_deleted += len(messages)
+                    before = messages[-1]
+                elif phase == "bulk delete":
+                    if len(messages) == 1:
+                        await messages[0].delete()
+                    else:
+                        await channel.delete_messages(messages)
+                    total_deleted += len(messages)
+                    await asyncio.sleep(1.5)
+                else:
+                    for msg in messages:
+                        await msg.delete()
+                        total_deleted += 1
                         if (
                             oldest_message_date is None
                             or msg.created_at < oldest_message_date
                         ):
                             oldest_message_date = msg.created_at
-
-                if not old_messages:
-                    log.info(
-                        f"#{channel.name} — deep clean complete | Individual deleted: {deep_deleted}"
-                    )
-                    break
-
-                if dry_run:
-                    deep_deleted += len(old_messages)
-                    log.info(
-                        f"[DRY RUN] #{channel.name} — would individually delete {len(old_messages)} | Deep total: {deep_deleted}"
-                    )
-                    break
-                else:
-                    for msg in old_messages:
-                        try:
-                            await msg.delete()
-                            deep_deleted += 1
-                            await asyncio.sleep(1.0)
-                        except asyncio.CancelledError:
-                            log.info(
-                                f"#{channel.name} — task cancelled during deep clean"
-                            )
-                            break
-                        except discord.Forbidden:
-                            log.error(f"#{channel.name} — Forbidden during deep clean.")
-                            break
-                        except discord.errors.HTTPException as e:
-                            if e.status == 429:
-                                rate_limit_count += 1
-                                retry_after = getattr(e, "retry_after", RETRY_DELAY)
-                                log.warning(
-                                    f"#{channel.name} — rate limited during deep clean, retrying in {retry_after:.1f}s"
-                                )
-                                await asyncio.sleep(retry_after)
-                            else:
-                                log.error(
-                                    f"#{channel.name} — HTTP error during deep clean: {e}"
-                                )
-                    log.info(
-                        f"#{channel.name} — deep clean batch | Deleted: {deep_deleted}"
-                    )
+                        await asyncio.sleep(1.0)
                     await asyncio.sleep(2)
 
+                batch_oldest = min(msg.created_at for msg in messages)
+                if oldest_message_date is None or batch_oldest < oldest_message_date:
+                    oldest_message_date = batch_oldest
             except asyncio.CancelledError:
-                log.info(f"#{channel.name} — task cancelled, stopping deep clean")
+                log.info(f"#{channel.name} — task cancelled during {phase}")
+                raise
+            except discord.Forbidden:
+                error = "Forbidden — check bot permissions"
                 break
-            except discord.errors.HTTPException as e:
-                if e.status == 429:
+            except discord.errors.HTTPException as exc:
+                if exc.status == 429:
                     rate_limit_count += 1
-                    retry_after = getattr(e, "retry_after", RETRY_DELAY)
-                    await asyncio.sleep(retry_after)
-                else:
-                    log.error(
-                        f"#{channel.name} — HTTP error fetching old messages: {e}"
+                    retry_after = getattr(exc, "retry_after", RETRY_DELAY)
+                    log.warning(
+                        f"#{channel.name} — rate limited during {phase}, retrying in {retry_after:.1f}s"
                     )
-                    break
-
-        total_deleted += deep_deleted
+                    await asyncio.sleep(retry_after)
+                    continue
+                error = f"HTTP error during {phase}: {exc}"
+                break
+        if error:
+            log.error(f"#{channel.name} — {error}")
+            break
 
     log.info(
         f"{'[DRY RUN] ' if dry_run else ''}#{channel.name} — complete | Total: {total_deleted} | Rate limits: {rate_limit_count}"
     )
     return {
-        "count": total_deleted,
+        "count": total_deleted if total_deleted or not error else -1,
         "rate_limits": rate_limit_count,
         "oldest": oldest_message_date,
         "days": days_old,
         "deep_clean": deep_clean,
-        "error": None,
+        "error": error,
     }
 
 
@@ -696,7 +622,7 @@ async def run_cleanup(
                 log.info(f"  ✅ #{channel.name} — deleted {stats['count']} message(s)")
             elif stats["count"] == 0:
                 log.info(f"  ℹ️ #{channel.name} — nothing to delete")
-            if stats["count"] == -1:
+            if stats["count"] == -1 or stats.get("error"):
                 has_warnings = True
                 if stats.get("error"):
                     error_lines.append(f"🚫 `#{channel.name}` — {stats['error']}")

@@ -3,7 +3,7 @@ scheduler.py — Schedule management and task rescheduling.
 Handles updating schedule config in .env and rescheduling the discord.ext.tasks loop.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from config import config_lock, CONFIG_DIR, log
@@ -39,14 +39,20 @@ def _matches_schedule_exception(moment: datetime) -> tuple[bool, str | None]:
 
 def get_next_run_str(cleanup_task=None, task_tz=None) -> str:
     """Returns the next scheduled run time as a formatted string."""
-    from datetime import datetime, timedelta
     import config as cfg
 
     task = cleanup_task or _cleanup_task
     tz = task_tz or _task_tz or ZoneInfo("UTC")
 
+    if not cfg.CLEAN_TIMES or set(_WEEKDAY_LABELS).issubset(
+        getattr(cfg, "SCHEDULE_SKIP_WEEKDAYS", [])
+    ):
+        return "No scheduled runs"
+
     if task and task.is_running() and task.next_iteration:
-        return task.next_iteration.astimezone(tz).strftime("%Y-%m-%d %I:%M %p")
+        candidate = task.next_iteration.astimezone(tz)
+        if not _matches_schedule_exception(candidate)[0]:
+            return candidate.strftime("%Y-%m-%d %I:%M %p")
 
     now = datetime.now(tz)
     for t in sorted(cfg.CLEAN_TIMES):
