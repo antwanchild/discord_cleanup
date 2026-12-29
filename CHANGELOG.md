@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [v5.12.0] - 2026-12-29
+
 ### Added
 
 - Show watched, excluded, and unwatched text channels by Discord category on the Audit page, with coverage counts and an unwatched-only filter to find cleanup gaps.
