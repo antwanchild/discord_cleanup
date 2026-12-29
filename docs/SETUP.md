@@ -41,6 +41,9 @@ If you plan to edit the code locally, follow the [local development instructions
 - A Discord bot token
 - A Discord server where you have admin access
 
+Source installs support CPython 3.14 and 3.15; 3.15 is recommended for development
+and included in Docker. See the [Python support policy](../README.md#python-version-support).
+
 ---
 
 ## Discord Bot Setup

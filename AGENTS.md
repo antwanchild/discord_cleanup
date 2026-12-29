@@ -5,7 +5,9 @@
 This is a Python Discord bot that removes old messages on a schedule, with a
 Flask admin UI, JSON API, statistics, backups, and Discord reports. Docker is the
 primary deployment target. Use Python 3.15 to match Docker and `.python-version`.
-All Python setup steps in CI and release workflows read `.python-version`.
+Supported source runtimes are CPython 3.14 and 3.15. CI runs the full test suite
+on both; tooling and release workflows use `.python-version`. Python 3.13 and
+older, and prerelease interpreters, are outside the project's support scope.
 
 Read `README.md` for development and releases, `docs/SETUP.md` for configuration
 and deployment, `docs/API.md` for endpoints, and `SECURITY.md` for security guidance.
@@ -83,11 +85,16 @@ For workflow changes, run `actionlint` when available and validate embedded shel
 and jq expressions. Formatter tests need `jq`; install it to run those checks
 rather than accepting their skipped results as validation.
 
-CI runs the full suite on Python 3.15, checks real runtime dependency imports,
-and builds the Docker image without publishing it. The container smoke check
-verifies the image's Python version and dependency imports with networking
+CI runs the full suite on Python 3.14 and 3.15, checks real runtime dependency
+imports, and builds the Docker image without publishing it. The container smoke
+check verifies the image's Python version and dependency imports with networking
 disabled; it does not start the bot or send Discord notifications. Keep
-`.python-version` and the Docker base image aligned when changing Python versions.
+`.python-version`, the Docker base image, the test matrix, and support docs aligned
+when changing Python versions. Support the two newest stable CPython minor
+releases while they receive upstream bug fixes; review the matrix when a new
+stable minor release appears. `.python-version` is updated through review, not
+automatically. CI uses `check-latest: true` to select the latest patch in each
+requested series; local environments do not upgrade automatically.
 
 Pre-commit hooks check whitespace, final newlines, YAML, Black, Ruff `F`, and
 Pyright. The pre-push hook runs the full test suite, including documentation-only

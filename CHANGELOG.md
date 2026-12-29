@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Align development, CI, and release tooling with the Docker image's Python 3.15 runtime, and check runtime imports and Docker builds before merge.
+- Support Python 3.14 and 3.15 with full regression coverage on both, use 3.15 for development and Docker, and check runtime imports and Docker builds before merge. CI selects the latest patch releases; minor upgrades remain reviewed changes.
 
 - Maintain categorized release notes alongside changes and automatically roll them into a dated release during release preparation.
 

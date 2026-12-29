@@ -74,12 +74,13 @@ Pull requests, reusable release checks, and manual CI runs validate changes by:
 1. Running `actionlint` — validates all workflow files for syntax, expressions, and shellcheck compliance
 2. Checking Black formatting and Pyright types
 3. Running `py_compile` syntax checks — blocks the workflow on syntax errors
-4. Running `pytest` on Python 3.15, including real runtime dependency imports and jq formatter checks
+4. Running the full `pytest` suite on Python 3.14 and 3.15, including real runtime dependency imports and jq formatter checks
 5. Building the Docker image without publishing it and verifying its Python version and dependency imports with networking disabled
 6. Running `ruff` lint and security checks — warns on issues, build continues
 
-Run the suite locally with Python 3.15, matching Docker and CI. CI and release
-workflows read the version from `.python-version`:
+Run the suite locally with Python 3.15, matching Docker and the default CI tools.
+Tooling and release workflows read `.python-version`; the test job uses the
+supported-version matrix:
 
 ```sh
 python3.15 -m pip install -r requirements-test.txt
@@ -152,6 +153,27 @@ so tests that stub Discord cannot hide Python compatibility problems in those
 libraries. The Docker smoke check bypasses the entrypoint and disables networking;
 it verifies imports without starting the bot or touching a Discord server. Keep
 `.python-version` and the Docker base image aligned when upgrading Python.
+
+### Python version support
+
+Source installs support CPython **3.14 and 3.15**. Docker, local development, and
+release tooling default to **3.15**. CI runs the entire regression suite and the
+real dependency import check on both supported versions.
+
+Our policy is to support the two newest stable CPython minor releases while they
+receive [upstream bug fixes](https://devguide.python.org/versions/). Python 3.13
+and older, and prerelease interpreters, are outside this project's support scope,
+even when an older release still receives upstream security fixes. Review the
+matrix when a new stable Python minor version is released.
+
+`.python-version` is a checked-in default, not an automatic updater. Its `3.15`
+selector stays unchanged when a new patch or minor release appears. All Python
+setup steps use `check-latest: true`, so CI selects the latest available patch
+within each requested minor series. Existing local virtual environments are not
+upgraded automatically. Minor upgrades require a reviewed change to
+`.python-version`, the Docker base image, the test matrix, and the support docs;
+the Docker smoke check rejects an image/default-version mismatch. The current
+Dependabot configuration does not update `.python-version`.
 
 ---
 
