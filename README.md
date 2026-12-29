@@ -69,18 +69,21 @@ An automated Discord bot that cleans up old messages from configured channels on
 
 ## CI/CD Pipeline
 
-Feature branches and pull requests trigger validation workflows that:
+Pull requests, reusable release checks, and manual CI runs validate changes by:
 
-1. Runs `actionlint` — validates all workflow files for syntax, expressions, and shellcheck compliance
-2. Runs `py_compile` syntax checks — blocks the workflow on syntax errors
-3. Runs `pytest` — keeps the regression suite green before merge
-4. Runs `ruff` lint and security checks — warns on issues, build continues
+1. Running `actionlint` — validates all workflow files for syntax, expressions, and shellcheck compliance
+2. Checking Black formatting and Pyright types
+3. Running `py_compile` syntax checks — blocks the workflow on syntax errors
+4. Running the full `pytest` suite on the Dockerfile's Python minor version and the previous minor, including real runtime dependency imports and jq formatter checks
+5. Building the Docker image without publishing it and verifying its Python version and dependency imports with networking disabled
+6. Running `ruff` lint and security checks — warns on issues, build continues
 
-Run the suite locally with Python 3.11, matching CI:
+Run the suite in an environment matching the Python version in [Dockerfile](Dockerfile).
+CI derives its default and supported-version matrix from that image tag:
 
 ```sh
-python3 -m pip install -r requirements-test.txt
-python3 -m pytest -q --durations=10
+python -m pip install -r requirements-test.txt
+python -m pytest -q --durations=10
 ```
 
 Use `release-prep.yml` from the GitHub Actions tab when you are ready to create a release branch. It:
@@ -101,25 +104,33 @@ Once that PR changes `VERSION` on `main`, `docker-publish.yml` takes over:
 
 Only pushes to `main` that change `VERSION` trigger publishing. Ordinary code and documentation merges accumulate for the next release and run PR checks without republishing the current version. Release tags point to the exact commit built. The last 10 GitHub Releases and GHCR images are retained; `CHANGELOG.md` preserves the full history.
 
-Workflow linting runs in CI on pull requests and non-`main` pushes using `actionlint`, which validates YAML syntax, expression correctness, and shellcheck compliance across all `.github/workflows/` files.
+Workflow linting runs in CI using `actionlint`, which validates YAML syntax, expression correctness, and shellcheck compliance across all `.github/workflows/` files.
 
 ---
 
 ## Local Development Checks
 
-Use Python 3.11 to match CI. Create a virtual environment, install the pinned
-development dependencies, and install both Git hooks:
+Use the Python minor version selected by [Dockerfile](Dockerfile) for development.
+Install that interpreter, create an environment, install the pinned development
+dependencies, and install both Git hooks. Recreate the environment when the
+Dockerfile moves to a new Python minor version:
 
 ```bash
-python3 -m venv .venv
+bot_python_version=$(sed -nE 's/^FROM python:(3\.[0-9]+)(\.[0-9]+)?-slim$/\1/p' Dockerfile)
+"python${bot_python_version}" -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m pre_commit install
 ```
 
+For checkouts on shared or network filesystems, create the environment on local
+disk instead and activate it while working in the checkout. If Ruff cache writes
+fail on that filesystem, set `RUFF_CACHE_DIR` to a local directory as well.
+
 Keep that environment active when committing or pushing. The hooks use its Python
 and the tool versions pinned in `requirements-dev.txt`; no global tools are needed.
 Run the install command again in existing clones to enable the new pre-push hook.
+Install `jq` locally as well so the Discord formatter tests run without skips.
 
 Before each commit, hooks trim trailing whitespace, fix final newlines, validate
 YAML, format Python with Black, run Ruff's `F` checks, and run Pyright. Markdown's
@@ -135,8 +146,37 @@ python -m pre_commit run --all-files
 python -m pre_commit run --all-files --hook-stage pre-push
 ```
 
-GitHub Actions still verifies formatting, type checks, and tests on pull requests.
-The standalone Black and Pyright workflows remain available for manual runs.
+GitHub Actions verifies formatting, type checks, tests, and the Docker build on
+pull requests. These checks can also be started manually from the CI workflow.
+
+The runtime import test uses a fresh interpreter with the installed dependencies,
+so tests that stub Discord cannot hide Python compatibility problems in those
+libraries. The Docker smoke check bypasses the entrypoint and disables networking;
+it verifies imports without starting the bot or touching a Discord server. Keep
+the Docker base image as the single source for Python version selection.
+
+### Python version support
+
+The Python 3 minor version in [Dockerfile](Dockerfile) is the default for Docker,
+development, and release tooling. Source installs also support the immediately
+previous minor version. CI derives both versions from the image tag and runs the
+entire regression suite and real dependency import check on each. Older versions
+and prerelease interpreters are outside the project's support scope.
+
+Dependabot checks the Python Docker tag weekly. When it proposes a new minor
+version, CI automatically tests that version and its predecessor. No separate
+version file or custom upgrade workflow needs updating. Existing Dependabot
+review and auto-merge rules apply to these PRs.
+
+CI selects the latest available patch in each requested series using
+`check-latest: true`. Existing virtual environments and deployed containers do
+not upgrade automatically. Major Python changes require reviewing this support
+policy and the CI image-tag parser.
+
+The version-specific test jobs feed a stable `tests` check. Branch protection can
+require that name without changing rules whenever the supported versions change;
+the check requires both the matrix and Docker build/import checks to succeed.
+Failures, cancellations, and skipped prerequisites make it fail.
 
 ---
 
@@ -223,6 +263,10 @@ Dependabot is configured to check for updates weekly across three ecosystems:
 - `docker` — Base image updates
 
 Patch and minor updates are automatically merged via `dependabot-automerge.yml`. Major updates open a PR with a comment requesting manual review.
+
+Python base-image updates use the same Docker updater. CI derives Python
+compatibility checks from the proposed image tag, so version changes do not need
+to be repeated in another file.
 
 ---
 

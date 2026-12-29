@@ -4,7 +4,10 @@
 
 This is a Python Discord bot that removes old messages on a schedule, with a
 Flask admin UI, JSON API, statistics, backups, and Discord reports. Docker is the
-primary deployment target. Use Python 3.11 to match CI.
+primary deployment target. Dockerfile's Python image tag is the source of truth
+for the development and release interpreter. Source installs also support the
+immediately previous Python 3 minor version; CI derives and tests both versions
+from Dockerfile. Older versions and prereleases are outside the support scope.
 
 Read `README.md` for development and releases, `docs/SETUP.md` for configuration
 and deployment, `docs/API.md` for endpoints, and `SECURITY.md` for security guidance.
@@ -52,11 +55,16 @@ and deployment, `docs/API.md` for endpoints, and `SECURITY.md` for security guid
 Create a working virtual environment and install the pinned tools:
 
 ```sh
-python3 -m venv .venv
+bot_python_version=$(sed -nE 's/^FROM python:(3\.[0-9]+)(\.[0-9]+)?-slim$/\1/p' Dockerfile)
+"python${bot_python_version}" -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m pre_commit install
 ```
+
+For checkouts on shared or network filesystems, create the environment on local
+disk instead and activate it while working in the checkout. If Ruff cache writes
+fail on that filesystem, set `RUFF_CACHE_DIR` to a local directory as well.
 
 Keep the environment active for commits and pushes. The hooks use `python` from
 that environment. If an existing environment is broken, repair or recreate it
@@ -77,6 +85,16 @@ relevant. Use the existing unittest or pytest patterns and isolated imports.
 For workflow changes, run `actionlint` when available and validate embedded shell
 and jq expressions. Formatter tests need `jq`; install it to run those checks
 rather than accepting their skipped results as validation.
+
+CI runs the full suite on the Dockerfile's Python minor version and its
+predecessor, checks real runtime dependency imports, and builds the image without
+publishing it. The container smoke check verifies Python and dependency imports
+with networking disabled; it does not start the bot or send Discord notifications.
+Dependabot owns Python base-image updates. Keep version selection derived from
+Dockerfile instead of adding duplicate version files or a custom updater. CI uses
+`check-latest: true` for the latest patch in each requested series; local
+environments do not upgrade automatically. Major Python changes require reviewing
+the support policy and CI parser. Do not rewrite historical changelog entries.
 
 Pre-commit hooks check whitespace, final newlines, YAML, Black, Ruff `F`, and
 Pyright. The pre-push hook runs the full test suite, including documentation-only

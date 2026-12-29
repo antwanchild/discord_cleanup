@@ -4,7 +4,7 @@ An automated Discord bot that cleans up old messages from configured channels on
 
 > **Contributing or building from source?** See [README.md](README.md) for the full developer guide.
 
-If you plan to edit the code locally, follow the [local development instructions](../README.md#local-development-checks) to create a Python environment, install `requirements-dev.txt`, and run `python -m pre_commit install`. This installs commit hooks for whitespace, YAML, Black, Ruff, and Pyright, plus a pre-push hook for the full test suite. Keep the environment active when committing or pushing. GitHub Actions still verifies changes independently.
+If you plan to edit the code locally, follow the [local development instructions](../README.md#local-development-checks) to create an environment matching the Python version in Dockerfile, install `requirements-dev.txt`, and run `python -m pre_commit install`. This installs commit hooks for whitespace, YAML, Black, Ruff, and Pyright, plus a pre-push hook for the full test suite. Keep the environment active when committing or pushing. GitHub Actions still verifies changes independently.
 
 ## Features
 
@@ -40,6 +40,9 @@ If you plan to edit the code locally, follow the [local development instructions
 - Docker
 - A Discord bot token
 - A Discord server where you have admin access
+
+Source installs support the Python 3 minor version in Dockerfile and its immediate
+predecessor. Use the Dockerfile's version for development. See the [Python support policy](../README.md#python-version-support).
 
 ---
 

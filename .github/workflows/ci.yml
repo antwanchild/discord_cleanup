@@ -3,6 +3,10 @@ name: CI
 on:
   pull_request:
   workflow_call:
+    outputs:
+      python-version:
+        description: Python minor version selected by Dockerfile
+        value: ${{ jobs.python-versions.outputs.default }}
   workflow_dispatch:
 
 permissions:
@@ -13,6 +17,35 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  python-versions:
+    runs-on: ubuntu-latest
+    outputs:
+      default: ${{ steps.versions.outputs.default }}
+      supported: ${{ steps.versions.outputs.supported }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Read Python runtime and test matrix from Dockerfile
+        id: versions
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+
+          matches = re.findall(r"^FROM python:(3\.(\d+))(?:\.\d+)?-slim$", Path("Dockerfile").read_text(), re.MULTILINE)
+          if len(matches) != 1 or int(matches[0][1]) < 2:
+              raise SystemExit("Dockerfile must select one stable Python 3 tag, such as python:3.15-slim")
+          default, minor = matches[0]
+          supported = [f"3.{int(minor) - 1}", default]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"default={default}\nsupported={json.dumps(supported)}\n")
+          print(f"Default Python: {default}; supported: {', '.join(supported)}")
+          PY
+
   actionlint:
     runs-on: ubuntu-latest
 
@@ -24,6 +57,7 @@ jobs:
         uses: raven-actions/actionlint@v2
 
   black:
+    needs: python-versions
     runs-on: ubuntu-latest
 
     steps:
@@ -33,7 +67,8 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: ${{ needs.python-versions.outputs.default }}
+          check-latest: true
           cache: pip
 
       - name: Install Black
@@ -45,6 +80,7 @@ jobs:
         run: black --check --diff .
 
   pyright:
+    needs: python-versions
     runs-on: ubuntu-latest
 
     steps:
@@ -54,7 +90,8 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: ${{ needs.python-versions.outputs.default }}
+          check-latest: true
           cache: pip
 
       - name: Set up Node.js
@@ -73,8 +110,14 @@ jobs:
       - name: Run Pyright
         run: pyright
 
-  tests:
+  python-tests:
+    name: tests (Python ${{ matrix.python-version }})
+    needs: python-versions
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ${{ fromJSON(needs.python-versions.outputs.supported) }}
 
     steps:
       - name: Checkout code
@@ -83,7 +126,8 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
+          check-latest: true
           cache: pip
           cache-dependency-path: |
             requirements.txt
@@ -104,6 +148,8 @@ jobs:
 
       - name: Install test dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends jq
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements-test.txt
 
@@ -112,12 +158,60 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: python3 -m pytest -q --durations=10
 
-  lint:
+  tests:
+    needs: [python-tests, docker]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require Python suites and Docker checks to pass
+        env:
+          MATRIX_RESULT: ${{ needs.python-tests.result }}
+          DOCKER_RESULT: ${{ needs.docker.result }}
+        run: test "$MATRIX_RESULT" = "success" && test "$DOCKER_RESULT" = "success"
+
+  docker:
+    needs: python-versions
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build image without publishing
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: discord-cleanup:ci
+          cache-from: type=gha,scope=ci-docker
+          cache-to: type=gha,mode=max,scope=ci-docker
+
+      - name: Check image Python and runtime imports
+        env:
+          EXPECTED_PYTHON: ${{ needs.python-versions.outputs.default }}
+        run: |
+          actual_python=$(docker run --rm --network none --entrypoint python discord-cleanup:ci \
+            -c 'import sys; import discord, dotenv, flask, yaml; print(".".join(map(str, sys.version_info[:2])))')
+          printf 'Expected Python %s; image uses Python %s\n' "$EXPECTED_PYTHON" "$actual_python"
+          test "$actual_python" = "$EXPECTED_PYTHON"
+
+  lint:
+    needs: python-versions
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ needs.python-versions.outputs.default }}
+          check-latest: true
 
       - name: Lint and security check
         continue-on-error: true

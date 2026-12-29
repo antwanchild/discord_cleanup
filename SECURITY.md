@@ -19,3 +19,8 @@ You can expect an acknowledgement within 48 hours and a resolution or update wit
 ## Supported Versions
 
 Security fixes are applied to the current `main` branch and the latest released version.
+
+Supported source runtimes are the Python 3 minor version selected by Dockerfile
+and its immediate predecessor. Older versions and prerelease interpreters are
+outside the project's support scope. See the [Python version support policy](README.md#python-version-support)
+for CI coverage and Dependabot updates.

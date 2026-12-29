@@ -27,10 +27,18 @@ jobs:
           ref: main
           fetch-depth: 0
 
+      - name: Read Python runtime from Dockerfile
+        id: python
+        run: |
+          version=$(sed -nE 's/^FROM python:(3\.[0-9]+)(\.[0-9]+)?-slim$/\1/p' Dockerfile)
+          test -n "$version"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: ${{ steps.python.outputs.version }}
+          check-latest: true
 
       - name: Prepare release commit
         env:
