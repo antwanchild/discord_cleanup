@@ -4,7 +4,8 @@ import tempfile
 import threading
 import types
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
+from unittest.mock import Mock, patch
 
 from tests.support import isolated_module_import
 
@@ -87,6 +88,57 @@ class SchedulerTests(unittest.TestCase):
                         0
                     ]
                 )
+
+    def test_running_task_next_run_skips_blackout_dates_and_weekdays(self):
+        config = self._build_config_stub("unused")
+        config.CLEAN_TIMES = ["03:00", "12:00"]
+        config.SCHEDULE_SKIP_DATES = ["2026-04-20"]
+        config.SCHEDULE_SKIP_WEEKDAYS = ["tue"]
+        task = Mock(next_iteration=datetime(2026, 4, 20, 3, tzinfo=timezone.utc))
+        task.is_running.return_value = True
+        with isolated_module_import("scheduler", {"config": config}) as scheduler:
+            with patch.object(scheduler, "datetime", wraps=datetime) as clock:
+                clock.now.return_value = datetime(2026, 4, 20, 2, tzinfo=timezone.utc)
+                self.assertEqual(
+                    scheduler.get_next_run_str(task, timezone.utc),
+                    "2026-04-22 03:00 AM",
+                )
+
+    def test_next_run_reports_all_weekdays_skipped_with_or_without_task(self):
+        config = self._build_config_stub("unused")
+        config.SCHEDULE_SKIP_WEEKDAYS = [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun",
+        ]
+        task = Mock(next_iteration=datetime(2026, 4, 20, 3, tzinfo=timezone.utc))
+        task.is_running.return_value = True
+        with isolated_module_import("scheduler", {"config": config}) as scheduler:
+            for running_task in (None, task):
+                self.assertEqual(
+                    scheduler.get_next_run_str(running_task, timezone.utc),
+                    "No scheduled runs",
+                )
+
+    def test_running_task_retains_allowed_next_iteration(self):
+        config = self._build_config_stub("unused")
+        task = Mock(next_iteration=datetime(2026, 4, 20, 12, tzinfo=timezone.utc))
+        task.is_running.return_value = True
+        with isolated_module_import("scheduler", {"config": config}) as scheduler:
+            self.assertEqual(
+                scheduler.get_next_run_str(task, timezone.utc),
+                "2026-04-20 12:00 PM",
+            )
+
+    def test_empty_schedule_reports_no_scheduled_runs(self):
+        config = self._build_config_stub("unused")
+        config.CLEAN_TIMES = []
+        with isolated_module_import("scheduler", {"config": config}) as scheduler:
+            self.assertEqual(scheduler.get_next_run_str(), "No scheduled runs")
 
 
 if __name__ == "__main__":

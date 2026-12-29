@@ -8,6 +8,10 @@
 
 ### Fixed
 
+- Clean all eligible old messages and count every batch in dry-run previews, including channels with retention longer than two weeks.
+- Stop cleanup on deletion failures, preserve partial deletion totals, and report errors accurately instead of retrying indefinitely or showing success.
+- Honor blackout dates and weekdays in the next-run display and show when all scheduled runs are paused.
+
 - Format Discord release summaries with readable category labels and bullets, without raw Markdown headings, and truncate long notes at complete lines.
 
 - Publish versioned images and GitHub Releases only when VERSION changes, preventing ordinary merges from republishing stale release notes.

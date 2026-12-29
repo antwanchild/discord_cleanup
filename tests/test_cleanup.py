@@ -315,6 +315,66 @@ class BuildChannelMapTests(unittest.TestCase):
                 "daily cleanup report",
             )
 
+    def test_run_cleanup_reports_partial_deletion_error_as_warning(self):
+        config, stats, utils, discord = self._cleanup_stubs([])
+        stats.save_last_run = Mock()
+        stats.update_stats = Mock()
+        stats.load_stats = lambda: {
+            "all_time": {"deleted": 1, "runs": 1},
+            "monthly": {"deleted": 1, "runs": 1},
+        }
+        discord.Embed = Mock
+        notifications = types.SimpleNamespace(safe_send_embed=AsyncMock())
+        channel = types.SimpleNamespace(id=20, name="general")
+        guild = types.SimpleNamespace(name="test", get_channel=lambda _id: channel)
+        bot = types.SimpleNamespace(get_channel=lambda _id: object())
+        channel_config = {
+            "days": 7,
+            "is_override": False,
+            "category_name": None,
+            "deep_clean": True,
+        }
+        with isolated_module_import(
+            "cleanup",
+            {
+                "config": config,
+                "stats": stats,
+                "utils": utils,
+                "discord": discord,
+                "notifications": notifications,
+            },
+        ) as cleanup:
+            with (
+                patch.object(
+                    cleanup, "build_channel_map", return_value={20: channel_config}
+                ),
+                patch.object(
+                    cleanup,
+                    "purge_channel",
+                    new=AsyncMock(
+                        return_value={
+                            "count": 1,
+                            "days": 7,
+                            "rate_limits": 0,
+                            "oldest": None,
+                            "error": "HTTP error during deep clean: unavailable",
+                        }
+                    ),
+                ),
+                patch.object(cleanup.asyncio, "sleep", new=AsyncMock()),
+            ):
+                asyncio.run(cleanup.run_cleanup(bot, guild))
+        summary = stats.save_last_run.call_args.args[0]
+        self.assertEqual(summary["status"], "warning")
+        self.assertEqual(summary["total_deleted"], 1)
+        self.assertEqual(stats.update_stats.call_args.args[0]["20"]["status"], "error")
+        self.assertTrue(
+            any(
+                call.kwargs["context"] == "cleanup error report"
+                for call in notifications.safe_send_embed.call_args_list
+            )
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
