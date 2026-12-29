@@ -1,81 +1,59 @@
 name: Notify Discord on Dependabot PR
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, closed]
-  workflow_dispatch:
+
+permissions: {}
 
 jobs:
-  notify-opened:
-    if: github.actor == 'dependabot[bot]' && github.event.action == 'opened'
+  notify:
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      (github.event.action == 'opened' ||
+       (github.event.action == 'closed' && github.event.pull_request.merged == true))
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
+    timeout-minutes: 2
     steps:
+      # Dependabot-triggered runs use Dependabot secrets; human-triggered merges
+      # use Actions secrets. Configure the same webhook name in both stores.
       - name: Notify Discord
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          PR_ACTION: ${{ github.event.action }}
           PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
         run: |
-          payload=$(jq -n \
-            --arg title "🔔 Dependabot PR Opened" \
-            --arg color "16753920" \
-            --arg timestamp "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg footer "Discord Cleanup Bot • github.com/antwanchild/discord_cleanup" \
-            --arg pr_title "$PR_TITLE" \
-            --arg pr_number "$PR_NUMBER" \
-            --arg repo "$REPO" \
-            '{
-              embeds: [{
-                title: $title,
-                color: ($color | tonumber),
-                timestamp: $timestamp,
-                footer: {text: $footer},
-                fields: [
-                  {name: "📦 Update", value: $pr_title, inline: false},
-                  {name: "🔗 PR", value: ("[View PR](https://github.com/" + $repo + "/pull/" + $pr_number + ")"), inline: true}
-                ]
-              }]
-            }')
-          curl -H "Content-Type: application/json" \
-            --data-binary "$payload" \
-            "$DISCORD_WEBHOOK"
+          if [[ -z "$DISCORD_WEBHOOK" ]]; then
+            echo '::warning::Discord notification skipped: configure DISCORD_WEBHOOK_URL in both Actions and Dependabot secrets.'
+            exit 0
+          fi
 
-  notify-merged:
-    if: github.event.action == 'closed' && github.event.pull_request.merged == true && contains(github.event.pull_request.labels.*.name, 'dependencies')
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    steps:
-      - name: Notify Discord
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-        run: |
+          case "$PR_ACTION" in
+            opened) title='🔔 Dependabot PR Opened'; color=16753920 ;;
+            closed) title='✅ Dependabot PR Merged'; color=3066993 ;;
+            *) echo "::error::Unsupported PR action: $PR_ACTION"; exit 1 ;;
+          esac
+
           payload=$(jq -n \
-            --arg title "✅ Dependabot PR Merged" \
-            --arg color "3066993" \
-            --arg timestamp "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg footer "Discord Cleanup Bot • github.com/antwanchild/discord_cleanup" \
+            --arg title "$title" \
+            --argjson color "$color" \
             --arg pr_title "$PR_TITLE" \
-            --arg pr_number "$PR_NUMBER" \
-            --arg repo "$REPO" \
+            --arg pr_url "$PR_URL" \
             '{
+              allowed_mentions: {parse: []},
               embeds: [{
                 title: $title,
-                color: ($color | tonumber),
-                timestamp: $timestamp,
-                footer: {text: $footer},
+                color: $color,
+                timestamp: (now | todateiso8601),
+                footer: {text: "Discord Cleanup Bot • github.com/antwanchild/discord_cleanup"},
                 fields: [
-                  {name: "📦 Update", value: $pr_title, inline: false},
-                  {name: "🔗 PR", value: ("[View PR](https://github.com/" + $repo + "/pull/" + $pr_number + ")"), inline: true}
+                  {name: "📦 Update", value: $pr_title[0:1024], inline: false},
+                  {name: "🔗 PR", value: ("[View PR](" + $pr_url + ")"), inline: true}
                 ]
               }]
             }')
-          curl -H "Content-Type: application/json" \
+          curl --fail-with-body --silent --show-error --max-time 30 \
+            -H 'Content-Type: application/json' \
             --data-binary "$payload" \
             "$DISCORD_WEBHOOK"
