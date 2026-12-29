@@ -159,14 +159,15 @@ jobs:
         run: python3 -m pytest -q --durations=10
 
   tests:
-    needs: python-tests
+    needs: [python-tests, docker]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Require all supported Python test jobs to pass
+      - name: Require Python suites and Docker checks to pass
         env:
           MATRIX_RESULT: ${{ needs.python-tests.result }}
-        run: test "$MATRIX_RESULT" = "success"
+          DOCKER_RESULT: ${{ needs.docker.result }}
+        run: test "$MATRIX_RESULT" = "success" && test "$DOCKER_RESULT" = "success"
 
   docker:
     needs: python-versions

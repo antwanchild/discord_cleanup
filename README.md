@@ -175,7 +175,8 @@ policy and the CI image-tag parser.
 
 The version-specific test jobs feed a stable `tests` check. Branch protection can
 require that name without changing rules whenever the supported versions change;
-the check fails if the matrix fails, is cancelled, or is skipped.
+the check requires both the matrix and Docker build/import checks to succeed.
+Failures, cancellations, and skipped prerequisites make it fail.
 
 ---
 

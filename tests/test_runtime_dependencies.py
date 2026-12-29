@@ -1,6 +1,7 @@
 """Exercise the real runtime imports alongside tests using stub dependencies."""
 
 import json
+from itertools import product
 import os
 from pathlib import Path
 import subprocess
@@ -104,15 +105,26 @@ class PythonVersionSelectionTests(unittest.TestCase):
         gate = jobs["tests"]
         self.assertEqual(gate.get("name", "tests"), "tests")
         self.assertEqual(gate["if"], "always()")
-        self.assertIn("matrix", jobs[gate["needs"]]["strategy"])
-        for status in ("success", "failure", "cancelled", "skipped"):
-            with self.subTest(status=status):
+        self.assertIn("docker", gate["needs"])
+        self.assertTrue(
+            any("matrix" in jobs[name].get("strategy", {}) for name in gate["needs"])
+        )
+        statuses = ("success", "failure", "cancelled", "skipped")
+        for matrix_status, docker_status in product(statuses, repeat=2):
+            with self.subTest(matrix=matrix_status, docker=docker_status):
                 result = subprocess.run(
                     ["bash", "-e", "-c", gate["steps"][0]["run"]],
-                    env={**os.environ, "MATRIX_RESULT": status},
+                    env={
+                        **os.environ,
+                        "MATRIX_RESULT": matrix_status,
+                        "DOCKER_RESULT": docker_status,
+                    },
                     capture_output=True,
                     text=True,
                     timeout=30,
                     check=False,
                 )
-                self.assertEqual(result.returncode == 0, status == "success")
+                self.assertEqual(
+                    result.returncode == 0,
+                    matrix_status == docker_status == "success",
+                )
