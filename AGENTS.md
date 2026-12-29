@@ -4,7 +4,8 @@
 
 This is a Python Discord bot that removes old messages on a schedule, with a
 Flask admin UI, JSON API, statistics, backups, and Discord reports. Docker is the
-primary deployment target. Use Python 3.11 to match CI.
+primary deployment target. Use Python 3.15 to match Docker and `.python-version`.
+All Python setup steps in CI and release workflows read `.python-version`.
 
 Read `README.md` for development and releases, `docs/SETUP.md` for configuration
 and deployment, `docs/API.md` for endpoints, and `SECURITY.md` for security guidance.
@@ -52,7 +53,7 @@ and deployment, `docs/API.md` for endpoints, and `SECURITY.md` for security guid
 Create a working virtual environment and install the pinned tools:
 
 ```sh
-python3 -m venv .venv
+python3.15 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m pre_commit install
@@ -77,6 +78,12 @@ relevant. Use the existing unittest or pytest patterns and isolated imports.
 For workflow changes, run `actionlint` when available and validate embedded shell
 and jq expressions. Formatter tests need `jq`; install it to run those checks
 rather than accepting their skipped results as validation.
+
+CI runs the full suite on Python 3.15, checks real runtime dependency imports,
+and builds the Docker image without publishing it. The container smoke check
+verifies the image's Python version and dependency imports with networking
+disabled; it does not start the bot or send Discord notifications. Keep
+`.python-version` and the Docker base image aligned when changing Python versions.
 
 Pre-commit hooks check whitespace, final newlines, YAML, Black, Ruff `F`, and
 Pyright. The pre-push hook runs the full test suite, including documentation-only

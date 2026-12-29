@@ -69,18 +69,21 @@ An automated Discord bot that cleans up old messages from configured channels on
 
 ## CI/CD Pipeline
 
-Feature branches and pull requests trigger validation workflows that:
+Pull requests, reusable release checks, and manual CI runs validate changes by:
 
-1. Runs `actionlint` — validates all workflow files for syntax, expressions, and shellcheck compliance
-2. Runs `py_compile` syntax checks — blocks the workflow on syntax errors
-3. Runs `pytest` — keeps the regression suite green before merge
-4. Runs `ruff` lint and security checks — warns on issues, build continues
+1. Running `actionlint` — validates all workflow files for syntax, expressions, and shellcheck compliance
+2. Checking Black formatting and Pyright types
+3. Running `py_compile` syntax checks — blocks the workflow on syntax errors
+4. Running `pytest` on Python 3.15, including real runtime dependency imports and jq formatter checks
+5. Building the Docker image without publishing it and verifying its Python version and dependency imports with networking disabled
+6. Running `ruff` lint and security checks — warns on issues, build continues
 
-Run the suite locally with Python 3.11, matching CI:
+Run the suite locally with Python 3.15, matching Docker and CI. CI and release
+workflows read the version from `.python-version`:
 
 ```sh
-python3 -m pip install -r requirements-test.txt
-python3 -m pytest -q --durations=10
+python3.15 -m pip install -r requirements-test.txt
+python3.15 -m pytest -q --durations=10
 ```
 
 Use `release-prep.yml` from the GitHub Actions tab when you are ready to create a release branch. It:
@@ -101,17 +104,18 @@ Once that PR changes `VERSION` on `main`, `docker-publish.yml` takes over:
 
 Only pushes to `main` that change `VERSION` trigger publishing. Ordinary code and documentation merges accumulate for the next release and run PR checks without republishing the current version. Release tags point to the exact commit built. The last 10 GitHub Releases and GHCR images are retained; `CHANGELOG.md` preserves the full history.
 
-Workflow linting runs in CI on pull requests and non-`main` pushes using `actionlint`, which validates YAML syntax, expression correctness, and shellcheck compliance across all `.github/workflows/` files.
+Workflow linting runs in CI using `actionlint`, which validates YAML syntax, expression correctness, and shellcheck compliance across all `.github/workflows/` files.
 
 ---
 
 ## Local Development Checks
 
-Use Python 3.11 to match CI. Create a virtual environment, install the pinned
-development dependencies, and install both Git hooks:
+Use Python 3.15 to match Docker, CI, and `.python-version`. Create a virtual
+environment, install the pinned development dependencies, and install both Git
+hooks. Recreate environments made with older Python versions:
 
 ```bash
-python3 -m venv .venv
+python3.15 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m pre_commit install
@@ -120,6 +124,7 @@ python -m pre_commit install
 Keep that environment active when committing or pushing. The hooks use its Python
 and the tool versions pinned in `requirements-dev.txt`; no global tools are needed.
 Run the install command again in existing clones to enable the new pre-push hook.
+Install `jq` locally as well so the Discord formatter tests run without skips.
 
 Before each commit, hooks trim trailing whitespace, fix final newlines, validate
 YAML, format Python with Black, run Ruff's `F` checks, and run Pyright. Markdown's
@@ -135,8 +140,14 @@ python -m pre_commit run --all-files
 python -m pre_commit run --all-files --hook-stage pre-push
 ```
 
-GitHub Actions still verifies formatting, type checks, and tests on pull requests.
-The standalone Black and Pyright workflows remain available for manual runs.
+GitHub Actions verifies formatting, type checks, tests, and the Docker build on
+pull requests. These checks can also be started manually from the CI workflow.
+
+The runtime import test uses a fresh interpreter with the installed dependencies,
+so tests that stub Discord cannot hide Python compatibility problems in those
+libraries. The Docker smoke check bypasses the entrypoint and disables networking;
+it verifies imports without starting the bot or touching a Discord server. Keep
+`.python-version` and the Docker base image aligned when upgrading Python.
 
 ---
 

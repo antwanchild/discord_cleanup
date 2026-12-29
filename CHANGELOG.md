@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Align development, CI, and release tooling with the Docker image's Python 3.15 runtime, and check runtime imports and Docker builds before merge.
+
 - Maintain categorized release notes alongside changes and automatically roll them into a dated release during release preparation.
 
 ### Fixed

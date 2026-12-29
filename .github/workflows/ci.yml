@@ -33,7 +33,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version-file: .python-version
           cache: pip
 
       - name: Install Black
@@ -54,7 +54,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version-file: .python-version
           cache: pip
 
       - name: Set up Node.js
@@ -83,7 +83,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version-file: .python-version
           cache: pip
           cache-dependency-path: |
             requirements.txt
@@ -104,6 +104,8 @@ jobs:
 
       - name: Install test dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends jq
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements-test.txt
 
@@ -112,12 +114,45 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: python3 -m pytest -q --durations=10
 
+  docker:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build image without publishing
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: discord-cleanup:ci
+          cache-from: type=gha,scope=ci-docker
+          cache-to: type=gha,mode=max,scope=ci-docker
+
+      - name: Check image Python and runtime imports
+        run: |
+          expected_python=$(cat .python-version)
+          actual_python=$(docker run --rm --network none --entrypoint python discord-cleanup:ci \
+            -c 'import sys; import discord, dotenv, flask, yaml; print(".".join(map(str, sys.version_info[:2])))')
+          printf 'Expected Python %s; image uses Python %s\n' "$expected_python" "$actual_python"
+          test "$actual_python" = "$expected_python"
+
   lint:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
 
       - name: Lint and security check
         continue-on-error: true
