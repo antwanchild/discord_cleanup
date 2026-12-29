@@ -59,6 +59,10 @@ python -m pip install -r requirements-dev.txt
 python -m pre_commit install
 ```
 
+For checkouts on shared or network filesystems, create the environment on local
+disk instead and activate it while working in the checkout. If Ruff cache writes
+fail on that filesystem, set `RUFF_CACHE_DIR` to a local directory as well.
+
 Keep the environment active for commits and pushes. The hooks use `python` from
 that environment. If an existing environment is broken, repair or recreate it
 before relying on its checks; do not bypass hooks to conceal failures.
