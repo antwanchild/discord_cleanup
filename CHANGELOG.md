@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Support Python 3.14 and 3.15 with full regression coverage on both, use 3.15 for development and Docker, and check runtime imports and Docker builds before merge. CI selects the latest patches, and a weekly workflow proposes coordinated minor upgrades for review.
+- Test the Docker image's Python minor version and its predecessor on every PR, including real dependency imports and Docker builds. Development and release tooling follow the Dockerfile, so Dependabot's Python upgrades automatically update compatibility checks.
 
 - Maintain categorized release notes alongside changes and automatically roll them into a dated release during release preparation.
 

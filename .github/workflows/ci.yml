@@ -3,6 +3,10 @@ name: CI
 on:
   pull_request:
   workflow_call:
+    outputs:
+      python-version:
+        description: Python minor version selected by Dockerfile
+        value: ${{ jobs.python-versions.outputs.default }}
   workflow_dispatch:
 
 permissions:
@@ -16,21 +20,31 @@ jobs:
   python-versions:
     runs-on: ubuntu-latest
     outputs:
+      default: ${{ steps.versions.outputs.default }}
       supported: ${{ steps.versions.outputs.supported }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-          check-latest: true
-
-      - name: Validate Python support and read test matrix
+      - name: Read Python runtime and test matrix from Dockerfile
         id: versions
-        run: python -m scripts.update_python matrix
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+
+          matches = re.findall(r"^FROM python:(3\.(\d+))(?:\.\d+)?-slim$", Path("Dockerfile").read_text(), re.MULTILINE)
+          if len(matches) != 1 or int(matches[0][1]) < 2:
+              raise SystemExit("Dockerfile must select one stable Python 3 tag, such as python:3.15-slim")
+          default, minor = matches[0]
+          supported = [f"3.{int(minor) - 1}", default]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"default={default}\nsupported={json.dumps(supported)}\n")
+          print(f"Default Python: {default}; supported: {', '.join(supported)}")
+          PY
 
   actionlint:
     runs-on: ubuntu-latest
@@ -43,6 +57,7 @@ jobs:
         uses: raven-actions/actionlint@v2
 
   black:
+    needs: python-versions
     runs-on: ubuntu-latest
 
     steps:
@@ -52,7 +67,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version-file: .python-version
+          python-version: ${{ needs.python-versions.outputs.default }}
           check-latest: true
           cache: pip
 
@@ -65,6 +80,7 @@ jobs:
         run: black --check --diff .
 
   pyright:
+    needs: python-versions
     runs-on: ubuntu-latest
 
     steps:
@@ -74,7 +90,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version-file: .python-version
+          python-version: ${{ needs.python-versions.outputs.default }}
           check-latest: true
           cache: pip
 
@@ -143,6 +159,7 @@ jobs:
         run: python3 -m pytest -q --durations=10
 
   docker:
+    needs: python-versions
     runs-on: ubuntu-latest
 
     steps:
@@ -163,14 +180,16 @@ jobs:
           cache-to: type=gha,mode=max,scope=ci-docker
 
       - name: Check image Python and runtime imports
+        env:
+          EXPECTED_PYTHON: ${{ needs.python-versions.outputs.default }}
         run: |
-          expected_python=$(cat .python-version)
           actual_python=$(docker run --rm --network none --entrypoint python discord-cleanup:ci \
             -c 'import sys; import discord, dotenv, flask, yaml; print(".".join(map(str, sys.version_info[:2])))')
-          printf 'Expected Python %s; image uses Python %s\n' "$expected_python" "$actual_python"
-          test "$actual_python" = "$expected_python"
+          printf 'Expected Python %s; image uses Python %s\n' "$EXPECTED_PYTHON" "$actual_python"
+          test "$actual_python" = "$EXPECTED_PYTHON"
 
   lint:
+    needs: python-versions
     runs-on: ubuntu-latest
 
     steps:
@@ -180,7 +199,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version-file: .python-version
+          python-version: ${{ needs.python-versions.outputs.default }}
           check-latest: true
 
       - name: Lint and security check

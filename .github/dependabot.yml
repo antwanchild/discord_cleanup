@@ -2,10 +2,6 @@ version: 2
 updates:
   - package-ecosystem: "docker"
     directory: "/"
-    # Python minor upgrades are coordinated by python-update.yml.
-    ignore:
-      - dependency-name: "python"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5

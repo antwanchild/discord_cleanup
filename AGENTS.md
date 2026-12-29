@@ -4,11 +4,10 @@
 
 This is a Python Discord bot that removes old messages on a schedule, with a
 Flask admin UI, JSON API, statistics, backups, and Discord reports. Docker is the
-primary deployment target. Use Python 3.15 to match Docker and `.python-version`.
-Supported source runtimes are CPython 3.14 and 3.15. CI runs the full test suite
-on both using `.python-versions.json`; tooling and release workflows use
-`.python-version`. Python 3.13 and older, and prerelease interpreters, are outside
-the project's support scope.
+primary deployment target. Dockerfile's Python image tag is the source of truth
+for the development and release interpreter. Source installs also support the
+immediately previous Python 3 minor version; CI derives and tests both versions
+from Dockerfile. Older versions and prereleases are outside the support scope.
 
 Read `README.md` for development and releases, `docs/SETUP.md` for configuration
 and deployment, `docs/API.md` for endpoints, and `SECURITY.md` for security guidance.
@@ -29,8 +28,6 @@ and deployment, `docs/API.md` for endpoints, and `SECURITY.md` for security guid
   with stub dependencies, and `tests/stats_support.py` provides stats helpers.
 - `scripts/changelog.py`: release preparation and release-note extraction.
 - `.github/workflows/`: CI, release preparation, publishing, and notifications.
-- `scripts/update_python.py`: support-data validation and coordinated Python
-  upgrade proposals; `.github/workflows/python-update.yml` opens weekly PRs.
 - `.github/actions/discord-result/`: shared Discord workflow notification action
   and its jq release-note formatter.
 
@@ -58,7 +55,8 @@ and deployment, `docs/API.md` for endpoints, and `SECURITY.md` for security guid
 Create a working virtual environment and install the pinned tools:
 
 ```sh
-python3.15 -m venv .venv
+bot_python_version=$(sed -nE 's/^FROM python:(3\.[0-9]+)(\.[0-9]+)?-slim$/\1/p' Dockerfile)
+"python${bot_python_version}" -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m pre_commit install
@@ -88,18 +86,15 @@ For workflow changes, run `actionlint` when available and validate embedded shel
 and jq expressions. Formatter tests need `jq`; install it to run those checks
 rather than accepting their skipped results as validation.
 
-CI runs the full suite on Python 3.14 and 3.15, checks real runtime dependency
-imports, and builds the Docker image without publishing it. The container smoke
-check verifies the image's Python version and dependency imports with networking
-disabled; it does not start the bot or send Discord notifications. Keep
-`.python-version`, `.python-versions.json`, the Docker base image, and support docs
-aligned when changing Python versions. Support the two newest stable CPython
-minor releases while they receive upstream bug fixes. The weekly Python updater
-proposes new stable minor releases in one reviewable PR and explicitly dispatches
-CI; it does not enable auto-merge. Use `python -m scripts.update_python update
---dry-run` for a read-only preview. Do not rewrite historical changelog entries.
-CI uses `check-latest: true` for the latest patch in each requested series; local
-environments do not upgrade automatically.
+CI runs the full suite on the Dockerfile's Python minor version and its
+predecessor, checks real runtime dependency imports, and builds the image without
+publishing it. The container smoke check verifies Python and dependency imports
+with networking disabled; it does not start the bot or send Discord notifications.
+Dependabot owns Python base-image updates. Keep version selection derived from
+Dockerfile instead of adding duplicate version files or a custom updater. CI uses
+`check-latest: true` for the latest patch in each requested series; local
+environments do not upgrade automatically. Major Python changes require reviewing
+the support policy and CI parser. Do not rewrite historical changelog entries.
 
 Pre-commit hooks check whitespace, final newlines, YAML, Black, Ruff `F`, and
 Pyright. The pre-push hook runs the full test suite, including documentation-only

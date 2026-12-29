@@ -20,7 +20,7 @@ You can expect an acknowledgement within 48 hours and a resolution or update wit
 
 Security fixes are applied to the current `main` branch and the latest released version.
 
-Supported source runtimes are CPython 3.14 and 3.15; the Docker image uses 3.15.
-Older Python versions and prerelease interpreters are outside the project's
-support scope. See the [Python version support policy](README.md#python-version-support)
-for the CI matrix and upgrade process.
+Supported source runtimes are the Python 3 minor version selected by Dockerfile
+and its immediate predecessor. Older versions and prerelease interpreters are
+outside the project's support scope. See the [Python version support policy](README.md#python-version-support)
+for CI coverage and Dependabot updates.
