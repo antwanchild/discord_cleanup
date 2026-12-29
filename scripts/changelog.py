@@ -1,4 +1,4 @@
-"""Roll curated Unreleased notes into releases and extract publication notes."""
+"""Prepare and validate releases on the same branch as the change."""
 
 import argparse
 from datetime import datetime, timezone
@@ -89,16 +89,58 @@ def release_notes(root: Path, version: str) -> str:
     return notes + "\n"
 
 
+def next_version(current: str, bump: str) -> str:
+    major, minor, patch = validate_version(current)
+    if bump == "patch":
+        return f"{major}.{minor}.{patch + 1}"
+    if bump == "minor":
+        return f"{major}.{minor + 1}.0"
+    if bump == "major":
+        return f"{major + 1}.0.0"
+    raise ValueError("Bump must be patch, minor, or major")
+
+
+def check(root: Path, previous: str) -> bool:
+    """Validate release metadata against the target branch's version."""
+    current = (root / "VERSION").read_text().strip()
+    current_parts = validate_version(current)
+    previous_parts = validate_version(previous)
+    _, _, unreleased = section((root / "CHANGELOG.md").read_text(), "## [Unreleased]")
+    if unreleased:
+        raise ValueError(
+            "Unreleased notes must be prepared in this PR: "
+            "run python scripts/changelog.py bump patch (or minor/major)"
+        )
+    if current_parts < previous_parts:
+        raise ValueError("VERSION must not decrease; update your branch from main")
+    if current_parts == previous_parts:
+        return False
+    release_notes(root, current)
+    return True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["prepare", "notes"])
-    parser.add_argument("version")
+    parser.add_argument("command", choices=["prepare", "bump", "notes", "check"])
+    parser.add_argument(
+        "version", help="Version, bump type, or target branch version for check"
+    )
     args = parser.parse_args()
     try:
-        if args.command == "prepare":
-            prepare(
-                Path.cwd(), args.version, datetime.now(timezone.utc).date().isoformat()
+        root = Path.cwd()
+        if args.command in {"prepare", "bump"}:
+            version = (
+                next_version((root / "VERSION").read_text().strip(), args.version)
+                if args.command == "bump"
+                else args.version
             )
+            prepare(root, version, datetime.now(timezone.utc).date().isoformat())
+            print(f"Prepared v{version}; commit VERSION and CHANGELOG.md in this PR.")
+        elif args.command == "check":
+            if check(root, args.version):
+                print("Release version and notes are ready.")
+            else:
+                print("No version change; this PR will not publish a release.")
         else:
             print(release_notes(Path.cwd(), args.version), end="")
     except ValueError as error:

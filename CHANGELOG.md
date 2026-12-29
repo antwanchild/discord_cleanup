@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [v5.12.2] - 2026-12-29
+
+### Changed
+
+- Prepare versions and release notes in the original feature or fix PR, with pre-merge validation, so one merge publishes the release without a second PR.
+
 ## [v5.12.1] - 2026-12-29
 
 ### Fixed

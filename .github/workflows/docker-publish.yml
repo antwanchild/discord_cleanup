@@ -62,6 +62,7 @@ jobs:
             echo "Release tag v${VERSION} already exists."
             exit 1
           fi
+          python scripts/changelog.py check "$previous_version"
           release_notes=$(mktemp)
           python scripts/changelog.py notes "$VERSION" > "$release_notes"
           echo "release_notes=$release_notes" >> "$GITHUB_OUTPUT"

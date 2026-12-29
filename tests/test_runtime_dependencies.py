@@ -30,16 +30,13 @@ class RuntimeDependenciesTests(unittest.TestCase):
 
 
 class PythonVersionSelectionTests(unittest.TestCase):
-    def _select_versions(self, dockerfile, *, release=False):
+    def _select_versions(self, dockerfile):
         root = Path(__file__).resolve().parents[1]
-        filename = "release-prep.yml" if release else "ci.yml"
-        job = "prepare" if release else "python-versions"
-        step_id = "python" if release else "versions"
-        workflow = yaml.safe_load((root / ".github/workflows" / filename).read_text())
+        workflow = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
         script = next(
             step["run"]
-            for step in workflow["jobs"][job]["steps"]
-            if step.get("id") == step_id
+            for step in workflow["jobs"]["python-versions"]["steps"]
+            if step.get("id") == "versions"
         )
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
@@ -87,18 +84,6 @@ class PythonVersionSelectionTests(unittest.TestCase):
                 self.assertIn("stable Python 3 tag", result.stderr)
                 self.assertEqual(output, {})
 
-    def test_release_preparation_matches_ci_runtime(self):
-        for tag in ("3.15", "3.16.2"):
-            with self.subTest(tag=tag):
-                dockerfile = f"FROM python:{tag}-slim\n"
-                ci_result, ci_output = self._select_versions(dockerfile)
-                release_result, release_output = self._select_versions(
-                    dockerfile, release=True
-                )
-                self.assertEqual(ci_result.returncode, 0, ci_result.stderr)
-                self.assertEqual(release_result.returncode, 0, release_result.stderr)
-                self.assertEqual(release_output["version"], ci_output["default"])
-
     def test_stable_required_test_check_covers_matrix_failures(self):
         root = Path(__file__).resolve().parents[1]
         jobs = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())["jobs"]
@@ -106,18 +91,22 @@ class PythonVersionSelectionTests(unittest.TestCase):
         self.assertEqual(gate.get("name", "tests"), "tests")
         self.assertEqual(gate["if"], "always()")
         self.assertIn("docker", gate["needs"])
+        self.assertIn("release", gate["needs"])
         self.assertTrue(
             any("matrix" in jobs[name].get("strategy", {}) for name in gate["needs"])
         )
         statuses = ("success", "failure", "cancelled", "skipped")
-        for matrix_status, docker_status in product(statuses, repeat=2):
-            with self.subTest(matrix=matrix_status, docker=docker_status):
+        for matrix_status, docker_status, release_status in product(statuses, repeat=3):
+            with self.subTest(
+                matrix=matrix_status, docker=docker_status, release=release_status
+            ):
                 result = subprocess.run(
                     ["bash", "-e", "-c", gate["steps"][0]["run"]],
                     env={
                         **os.environ,
                         "MATRIX_RESULT": matrix_status,
                         "DOCKER_RESULT": docker_status,
+                        "RELEASE_RESULT": release_status,
                     },
                     capture_output=True,
                     text=True,
@@ -126,5 +115,5 @@ class PythonVersionSelectionTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     result.returncode == 0,
-                    matrix_status == docker_status == "success",
+                    matrix_status == docker_status == release_status == "success",
                 )

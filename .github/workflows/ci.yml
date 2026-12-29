@@ -46,6 +46,39 @@ jobs:
           print(f"Default Python: {default}; supported: {', '.join(supported)}")
           PY
 
+  release:
+    needs: python-versions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code and release tags
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ needs.python-versions.outputs.default }}
+          check-latest: true
+
+      - name: Validate release in the original PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+        run: |
+          set -euo pipefail
+          previous_version=$(git show "$BASE_SHA:VERSION")
+          current_version=$(cat VERSION)
+          python scripts/changelog.py check "$previous_version"
+          if [ "$current_version" = "$previous_version" ]; then
+            if ! git diff --quiet "$BASE_SHA" -- CHANGELOG.md; then
+              echo "CHANGELOG.md changed without a version bump. Prepare the release in this PR."
+              exit 1
+            fi
+          elif git rev-parse --verify "refs/tags/v${current_version}" >/dev/null 2>&1; then
+            echo "Release tag v${current_version} already exists. Update your branch and version."
+            exit 1
+          fi
+
   actionlint:
     runs-on: ubuntu-latest
 
@@ -159,15 +192,16 @@ jobs:
         run: python3 -m pytest -q --durations=10
 
   tests:
-    needs: [python-tests, docker]
+    needs: [python-tests, docker, release]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Require Python suites and Docker checks to pass
+      - name: Require Python suites, Docker, and release checks to pass
         env:
           MATRIX_RESULT: ${{ needs.python-tests.result }}
           DOCKER_RESULT: ${{ needs.docker.result }}
-        run: test "$MATRIX_RESULT" = "success" && test "$DOCKER_RESULT" = "success"
+          RELEASE_RESULT: ${{ needs.release.result }}
+        run: test "$MATRIX_RESULT" = "success" && test "$DOCKER_RESULT" = "success" && test "$RELEASE_RESULT" = "success"
 
   docker:
     needs: python-versions
