@@ -1,4 +1,5 @@
 import logging
+from html.parser import HTMLParser
 import os
 import types
 import unittest
@@ -7,6 +8,18 @@ from unittest.mock import patch
 from flask import Blueprint
 
 from tests.support import isolated_module_import
+
+
+class PageLinks(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.links = {}
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "a" and attributes.get("id"):
+            self.links[attributes["id"]] = attributes
 
 
 class WebConfigTests(unittest.TestCase):
@@ -449,18 +462,51 @@ class WebConfigTests(unittest.TestCase):
             response = client.get("/audit")
             self.assertEqual(response.status_code, 200)
             self.assertIn(b"1 watched", response.data)
+            links = PageLinks(response.get_data(as_text=True)).links
+            self.assertEqual(links["coverage-unwatched"]["aria-current"], "page")
+            self.assertNotIn("aria-current", links["coverage-all"])
+            self.assertEqual(links["coverage-all"]["href"], "/audit?coverage=all")
+            self.assertIn(b"No unwatched text channels", response.data)
+            self.assertNotIn(
+                b"#watched-channel", response.data.split(b"Live Retention Map")[0]
+            )
+            self.assertEqual(
+                links["coverage-unwatched"]["href"], "/audit?coverage=unwatched"
+            )
+            self.assertEqual(
+                links["coverage-unwatched-count"]["href"],
+                links["coverage-unwatched"]["href"],
+            )
             self.assertIn(
                 b"No unwatched text channels",
-                client.get("/audit?coverage=unwatched").data,
+                client.get(links["coverage-unwatched"]["href"]).data,
             )
             guild.text_channels.append(
                 types.SimpleNamespace(id=2, name="<new-channel>", category=None)
             )
-            response = client.get("/audit?coverage=unwatched")
+            default_response = client.get("/audit")
+            self.assertIn(b"&lt;new-channel&gt;", default_response.data)
+            self.assertNotIn(
+                b"#watched-channel",
+                default_response.data.split(b"Live Retention Map")[0],
+            )
+            response = client.get(links["coverage-unwatched-count"]["href"])
             self.assertIn(b"1 unwatched", response.data)
             coverage = response.data.split(b"Live Retention Map")[0]
             self.assertNotIn(b"#watched-channel", coverage)
             self.assertIn(b"&lt;new-channel&gt;", coverage)
+            links = PageLinks(response.get_data(as_text=True)).links
+            self.assertEqual(links["coverage-unwatched"]["aria-current"], "page")
+            self.assertNotIn("aria-current", links["coverage-all"])
+            response = client.get(links["coverage-all"]["href"])
+            self.assertEqual(
+                PageLinks(response.get_data(as_text=True)).links["coverage-all"][
+                    "aria-current"
+                ],
+                "page",
+            )
+            self.assertIn(b"#watched-channel", response.data)
+            self.assertIn(b"&lt;new-channel&gt;", response.data)
             bot.is_ready = lambda: False
             response = client.get("/audit")
             self.assertIn(b"coverage is unavailable", response.data)

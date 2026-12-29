@@ -613,7 +613,7 @@ def audit_page():
     context["coverage_available"] = coverage_available
     context["coverage_summary"] = coverage_summary
     context["coverage_groups"] = coverage_groups
-    context["unwatched_only"] = request.args.get("coverage") == "unwatched"
+    context["unwatched_only"] = request.args.get("coverage") != "all"
     context["audit_summary"] = summary
     context["audit_rows"] = audit_rows
     return render_template("audit.html", **context)

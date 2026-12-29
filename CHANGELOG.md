@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [v5.12.3] - 2026-12-29
+
+### Fixed
+
+- Open the Audit page with unwatched channels selected, apply coverage filters with a single click, and provide a clear link back to all channels.
+
 ## [v5.12.2] - 2026-12-29
 
 ### Changed

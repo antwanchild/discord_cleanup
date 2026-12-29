@@ -14,13 +14,13 @@
 <div class="card">
   <div class="card-header">
     <span class="card-title">Channel Coverage</span>
-    <form method="get" action="{{ url_for('audit_page') }}">
-      <label><input type="checkbox" name="coverage" value="unwatched" {% if unwatched_only %}checked{% endif %}> Unwatched only</label>
-      <button type="submit" class="btn">Apply</button>
-    </form>
+    <nav aria-label="Channel coverage filter" style="display:flex; gap:0.5rem; flex-wrap:wrap">
+      <a id="coverage-all" href="{{ url_for('audit_page', coverage='all') }}" class="btn {{ 'btn-ghost' if unwatched_only else 'btn-primary' }}"{% if not unwatched_only %} aria-current="page"{% endif %}>All channels</a>
+      <a id="coverage-unwatched" href="{{ url_for('audit_page', coverage='unwatched') }}" class="btn {{ 'btn-primary' if unwatched_only else 'btn-ghost' }}"{% if unwatched_only %} aria-current="page"{% endif %}>Unwatched only</a>
+    </nav>
   </div>
   {% if coverage_available %}
-  <p>{{ coverage_summary.watched }} watched · {{ coverage_summary.excluded }} excluded · {{ coverage_summary.unwatched }} unwatched</p>
+  <p>{{ coverage_summary.watched }} watched · {{ coverage_summary.excluded }} excluded · <a id="coverage-unwatched-count" href="{{ url_for('audit_page', coverage='unwatched') }}">{{ coverage_summary.unwatched }} unwatched</a></p>
   <p>Text channels known to the bot, refreshed when this page loads. Watched indicates configured cleanup coverage; permissions may still prevent cleanup.</p>
   {% if unwatched_only and not coverage_summary.unwatched %}
   <p>No unwatched text channels.</p>
@@ -170,7 +170,7 @@
 
 <template id="help-audit">
   <h2>Retention Audit Help</h2>
-  <p>Channel Coverage lists known text channels by Discord category, including channels inherited from a configured category. Use Unwatched only to find gaps. Excluded channels are intentionally skipped. Channels absent from the bot’s Discord cache, threads, and non-text channels are outside this view.</p>
+  <p>Channel Coverage lists known text channels by Discord category, including channels inherited from a configured category. The page opens with Unwatched only selected to highlight gaps. Choose All channels to include watched and excluded channels. Excluded channels are intentionally skipped. Channels absent from the bot’s Discord cache, threads, and non-text channels are outside this view.</p>
   <p>This page shows the live cleanup configuration in one place. Use it to spot retention overrides, deep-clean channels, exclusions, and report controls without digging through the raw YAML.</p>
 </template>
 {% endblock %}

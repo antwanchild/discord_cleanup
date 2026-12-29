@@ -297,7 +297,7 @@ On the Config page, `channels.yml` can be previewed before saving, validated wit
 
 The Stats page now includes a per-channel history timeline and drilldown view, the Schedule page can skip specific dates or weekdays, and the Audit page provides a read-only retention review of the live cleanup configuration.
 
-The Audit page also lists text channels known to the bot by Discord category, with watched, excluded, and unwatched counts and an **Unwatched only** filter. Watched channels show effective retention and whether configuration is direct or inherited. Coverage refreshes when the page loads; it requires a connected bot and does not include channels absent from its Discord cache, threads, or non-text channels. This view does not change cleanup settings or verify cleanup permissions.
+The Audit page also lists text channels known to the bot by Discord category, with watched, excluded, and unwatched counts and an **Unwatched only** filter selected by default. Choose **All channels** to view full coverage. Watched channels show effective retention and whether configuration is direct or inherited. Coverage refreshes when the page loads; it requires a connected bot and does not include channels absent from its Discord cache, threads, or non-text channels. This view does not change cleanup settings or verify cleanup permissions.
 
 **Pages:**
 
