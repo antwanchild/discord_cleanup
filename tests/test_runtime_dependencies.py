@@ -97,3 +97,22 @@ class PythonVersionSelectionTests(unittest.TestCase):
                 self.assertEqual(ci_result.returncode, 0, ci_result.stderr)
                 self.assertEqual(release_result.returncode, 0, release_result.stderr)
                 self.assertEqual(release_output["version"], ci_output["default"])
+
+    def test_stable_required_test_check_covers_matrix_failures(self):
+        root = Path(__file__).resolve().parents[1]
+        jobs = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())["jobs"]
+        gate = jobs["tests"]
+        self.assertEqual(gate.get("name", "tests"), "tests")
+        self.assertEqual(gate["if"], "always()")
+        self.assertIn("matrix", jobs[gate["needs"]]["strategy"])
+        for status in ("success", "failure", "cancelled", "skipped"):
+            with self.subTest(status=status):
+                result = subprocess.run(
+                    ["bash", "-e", "-c", gate["steps"][0]["run"]],
+                    env={**os.environ, "MATRIX_RESULT": status},
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
+                self.assertEqual(result.returncode == 0, status == "success")

@@ -10,6 +10,8 @@
 
 ### Fixed
 
+- Preserve the required `tests` check when running multiple Python versions, so pull requests do not wait for a check name that is no longer reported.
+
 - Clean all eligible old messages and count every batch in dry-run previews, including channels with retention longer than two weeks.
 - Stop cleanup on deletion failures, preserve partial deletion totals, and report errors accurately instead of retrying indefinitely or showing success.
 - Honor blackout dates and weekdays in the next-run display and show when all scheduled runs are paused.

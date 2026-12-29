@@ -173,6 +173,10 @@ CI selects the latest available patch in each requested series using
 not upgrade automatically. Major Python changes require reviewing this support
 policy and the CI image-tag parser.
 
+The version-specific test jobs feed a stable `tests` check. Branch protection can
+require that name without changing rules whenever the supported versions change;
+the check fails if the matrix fails, is cancelled, or is skipped.
+
 ---
 
 ## Release Prep Conventions
