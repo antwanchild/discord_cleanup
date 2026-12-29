@@ -69,6 +69,8 @@ An automated Discord bot that cleans up old messages from configured channels on
 
 ## CI/CD Pipeline
 
+Dependabot PR notifications use `pull_request` events and require `DISCORD_WEBHOOK_URL` in both repository **Settings → Secrets and variables → Actions** and **Settings → Secrets and variables → Dependabot**. Use the same Discord webhook value in both stores: Dependabot-triggered runs receive Dependabot secrets, while human-triggered merges receive Actions secrets. Missing webhooks produce a warning and skip delivery; HTTP delivery failures fail the notification job. Only PRs authored by `dependabot[bot]` notify when opened or merged. This workflow does not require enabling `pull_request_target` in the repository Actions policy.
+
 Pull requests, reusable release checks, and manual CI runs validate changes by:
 
 1. Running `actionlint` — validates all workflow files for syntax, expressions, and shellcheck compliance

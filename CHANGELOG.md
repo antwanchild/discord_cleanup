@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Run Dependabot Discord notifications without the blocked pull-request-target trigger, identify updates by PR author, and skip unavailable webhooks with setup guidance.
+
 ## [v5.12.0] - 2026-12-29
 
 ### Added
