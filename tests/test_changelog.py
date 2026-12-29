@@ -63,3 +63,46 @@ def test_duplicate_version_is_rejected(tmp_path):
         stream.write("\n## [v5.11.102] - 2026-11-23\n\n### Fixed\n- Existing\n")
     with pytest.raises(ValueError, match="already contains"):
         prepare(tmp_path, "5.11.102", "2026-11-24")
+
+
+@pytest.mark.parametrize(
+    "bump,expected", [("patch", "5.11.102"), ("minor", "5.12.0"), ("major", "6.0.0")]
+)
+def test_next_version(bump, expected):
+    from scripts.changelog import next_version
+
+    assert next_version("5.11.101", bump) == expected
+
+
+@pytest.mark.parametrize("current,bump", [("invalid", "patch"), ("1.2.3", "unknown")])
+def test_invalid_bump(current, bump):
+    from scripts.changelog import next_version
+
+    with pytest.raises(ValueError):
+        next_version(current, bump)
+
+
+def test_check_accepts_prepared_release_and_unchanged_no_release(tmp_path):
+    from scripts.changelog import check
+
+    seed(tmp_path)
+    prepare(tmp_path, "5.11.102", "2026-12-29")
+    assert check(tmp_path, "5.11.101") is True
+    assert check(tmp_path, "5.11.102") is False
+
+
+@pytest.mark.parametrize(
+    "version,notes,error",
+    [
+        ("5.11.101", "### Fixed\n- Note", "Unreleased notes"),
+        ("5.11.102", "", "dated changelog"),
+        ("5.11.100", "", "must not decrease"),
+    ],
+)
+def test_check_rejects_unprepared_and_stale_releases(tmp_path, version, notes, error):
+    from scripts.changelog import check
+
+    seed(tmp_path, notes)
+    (tmp_path / "VERSION").write_text(version + "\n")
+    with pytest.raises(ValueError, match=error):
+        check(tmp_path, "5.11.101")

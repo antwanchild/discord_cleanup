@@ -110,14 +110,23 @@ import pytest. Report checks actually run and any failures or limitations.
   `Requirements`, `Performance`, or `Docs`, with `- ` bullets. Describe behavior
   and its effect on users; do not copy implementation details or commit subjects.
 - Preserve existing historical entries and their original format.
-- Ordinary feature and fix PRs do not bump `VERSION`. Release preparation is a
-  manually started workflow that selects patch, minor, or major, moves curated
-  notes into a dated `[vX.Y.Z]` section, and pushes a release branch for review.
+- Feature and fix PRs include their version bump and prepared release notes in
+  the same PR. After writing `[Unreleased]` notes, run
+  `python scripts/changelog.py bump patch` for fixes, `bump minor` for features,
+  or `bump major` for breaking changes. Commit `VERSION` and `CHANGELOG.md`
+  alongside the code. Do not create a second release PR.
+- For follow-up commits on an already prepared PR, edit that version's release
+  notes rather than bumping again. If another release merges first, update from
+  `main` and resolve the version/changelog conflict before merging.
 - Only `VERSION` changes on `main` trigger image publishing and GitHub Releases.
-  Empty notes, existing release tags, and invalid versions must fail clearly.
+  PR CI validates version increases, prepared notes, and existing tags through
+  the required `tests` check. Changelog changes without a version bump fail.
+- Documentation-only or maintenance PRs that intentionally do not release leave
+  both `VERSION` and `CHANGELOG.md` unchanged. Explain that choice in the PR.
 - `python scripts/changelog.py notes X.Y.Z` checks prepared release notes.
-  `prepare X.Y.Z` edits both `VERSION` and `CHANGELOG.md`; preview it only in a
-  disposable checkout unless preparing a release is part of the task.
+  `check PREVIOUS_VERSION` validates against the target branch's version.
+  `prepare X.Y.Z` supports an explicit version; `bump` computes the next version.
+  Both preparation commands edit `VERSION` and `CHANGELOG.md` on the task branch.
 - GitHub Releases use the version's changelog section. Discord summaries use
   `format-notes.jq` to remove raw headings, format category labels and bullets,
   and fit the embed field limit. Keep the full release notes intact.

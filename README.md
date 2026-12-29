@@ -56,7 +56,6 @@ An automated Discord bot that cleans up old messages from configured channels on
     │   └── feature_request.yml
     └── workflows/
         ├── ci.yml                     # Validation on PRs and feature-branch pushes
-        ├── release-prep.yml            # Create a release branch and prep VERSION/CHANGELOG
         ├── docker-publish.yml          # Build and publish workflow after merge
         ├── discord-notify.yml          # Build success/failure notifications
         ├── dependabot-notify.yml       # Dependabot PR notifications
@@ -88,13 +87,9 @@ python -m pip install -r requirements-test.txt
 python -m pytest -q --durations=10
 ```
 
-Use `release-prep.yml` from the GitHub Actions tab when you are ready to create a release branch. It:
+Prepare releases in the **same PR as the feature or fix**. Add a user-facing note under `[Unreleased]`, then run `python scripts/changelog.py bump patch` (or `minor` / `major`) on that branch. Commit the resulting `VERSION` and dated `CHANGELOG.md` section with the code. Review and merge once; no separate release branch, release PR, or manually started release-prep workflow is needed.
 
-1. Reads the current `VERSION` from `main`
-2. Bumps `VERSION` based on the selected patch, minor, or major release type
-3. Moves the categorized `[Unreleased]` notes into a dated `[vX.Y.Z]` section and creates a fresh `[Unreleased]` section; empty notes stop release preparation
-4. Creates and pushes a `release/<version>` branch for you
-5. Adds a direct release PR link to the workflow summary, so the PR comes from your account instead of `github-actions[bot]`
+PR CI validates the version against the target branch, checks prepared notes and existing tags, and rejects changelog changes without a version bump. These checks feed the required `tests` result. If another release merges first, update your branch from `main`, resolve the version/changelog conflict, and prepare the next version before merging.
 
 Once that PR changes `VERSION` on `main`, `docker-publish.yml` takes over:
 
@@ -104,7 +99,7 @@ Once that PR changes `VERSION` on `main`, `docker-publish.yml` takes over:
 4. Cleans up old GHCR images keeping the last 10
 5. Posts a success or failure notification to Discord
 
-Only pushes to `main` that change `VERSION` trigger publishing. Ordinary code and documentation merges accumulate for the next release and run PR checks without republishing the current version. Release tags point to the exact commit built. The last 10 GitHub Releases and GHCR images are retained; `CHANGELOG.md` preserves the full history.
+Only pushes to `main` that change `VERSION` trigger publishing. Feature and fix PRs include their version bump. Documentation-only or maintenance PRs that intentionally do not release leave both `VERSION` and `CHANGELOG.md` unchanged; they still run CI. Release tags point to the exact commit built. The last 10 GitHub Releases and GHCR images are retained; `CHANGELOG.md` preserves the full history.
 
 Workflow linting runs in CI using `actionlint`, which validates YAML syntax, expression correctness, and shellcheck compliance across all `.github/workflows/` files.
 
@@ -177,14 +172,14 @@ policy and the CI image-tag parser.
 
 The version-specific test jobs feed a stable `tests` check. Branch protection can
 require that name without changing rules whenever the supported versions change;
-the check requires both the matrix and Docker build/import checks to succeed.
+the check requires the matrix, Docker build/import checks, and release validation to succeed.
 Failures, cancellations, and skipped prerequisites make it fail.
 
 ---
 
 ## Release Prep Conventions
 
-The release-prep workflow is started manually from GitHub Actions, and you choose the bump type there:
+Choose the bump type while preparing the original feature or fix PR:
 
 - **Patch** — bug fixes, log improvements, formatting tweaks
 - **Minor** — new features, new `.env` variables, new `channels.yml` options, new slash commands
@@ -202,9 +197,9 @@ Use Kometa-style categories: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed
 - Restore the previous channel settings when a configuration save fails.
 ```
 
-Release preparation automatically renames these notes to `## [vX.Y.Z] - YYYY-MM-DD` (UTC date), inserts a fresh `[Unreleased]` section, and updates `VERSION` on the release branch. Review the notes in the release PR before merging. Empty notes and duplicate or non-increasing versions are rejected; commit messages are no longer used as a fallback. Publishing copies that version's section into the GitHub Release and fails if the notes are missing. Existing historical entries retain their original format.
+Run `python scripts/changelog.py bump patch`, `bump minor`, or `bump major` on your feature or fix branch before opening the PR. This moves the notes into `## [vX.Y.Z] - YYYY-MM-DD` (UTC date), inserts a fresh `[Unreleased]` section, and updates `VERSION`. Review code, version, and release notes together in that same PR. Empty notes and duplicate or non-increasing versions are rejected; commit messages are no longer used as a fallback. Publishing copies that version's section into the GitHub Release and fails if the notes are missing. Existing historical entries retain their original format.
 
-To check the prepared release notes locally, run `python3 scripts/changelog.py notes X.Y.Z`. To preview release preparation in a disposable checkout, run `python3 scripts/changelog.py prepare X.Y.Z`; this edits `VERSION` and `CHANGELOG.md`.
+To check prepared release notes locally, run `python scripts/changelog.py notes X.Y.Z`. `python scripts/changelog.py check PREVIOUS_VERSION` validates the prepared version against the target branch version. For an explicit version, `python scripts/changelog.py prepare X.Y.Z` remains available. Preparation edits `VERSION` and `CHANGELOG.md`; commit those files in the original PR. Do not run `bump` again for follow-up commits to an already prepared PR: edit its new release section instead.
 
 ---
 
