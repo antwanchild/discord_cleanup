@@ -240,6 +240,8 @@ By default the bot only deletes messages using Discord's bulk delete API, which 
 
 Deep clean runs after the bulk delete pass and deletes old messages one at a time. This is significantly slower and more likely to hit rate limits, so only enable it on channels where you need it.
 
+At INFO log level, each channel logs when its deep-clean phase starts, progress roughly every 30 seconds while processing history and deletions, and a final summary. Updates include the deep-clean message count, elapsed seconds, and rate-limit count. Rate-limit warnings show the retry wait; progress resumes after the wait. Failed or cancelled deep cleans log their partial counts rather than a successful completion. Dry runs label counts as “Would delete”. These updates appear in Docker logs and the web UI Logs page; they do not send Discord progress notifications.
+
 Example: if retention is `14` days and a run happens on `2026-04-08`, a message from `2026-03-01` is older than both the retention cutoff and Discord's 14-day bulk-delete limit, so it will only be removed when `deep_clean: true` is enabled for that channel or its parent category.
 
 ---
