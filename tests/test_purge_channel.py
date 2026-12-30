@@ -120,6 +120,121 @@ class PurgeChannelTests(unittest.IsolatedAsyncioTestCase):
             channel, 7, self.bulk_cutoff, self.now, **options
         )
 
+    async def test_deep_progress_logs_during_batch_and_counts_only_deep_deletions(self):
+        clock = [0.0]
+
+        async def advance(seconds):
+            clock[0] += seconds
+
+        self.sleep.side_effect = advance
+        bulk = self._message(8)
+        deep = [self._message(20 + index / 100) for index in range(35)]
+        channel = self._channel(bulk, *deep)
+        with patch.object(self.cleanup, "monotonic", side_effect=lambda: clock[0]):
+            with self.assertLogs("test-purge", level="INFO") as logs:
+                result = await self._purge(channel, deep_clean=True)
+        progress = [line for line in logs.output if "— deep clean " in line]
+        self.assertEqual(len(progress), 3)
+        self.assertIn(
+            "#general — deep clean started | Deleted: 0 | Elapsed: 0s", progress[0]
+        )
+        self.assertIn("deep clean running | Deleted: 30 | Elapsed: 30s", progress[1])
+        self.assertIn("deep clean complete | Deleted: 35 | Elapsed: 37s", progress[2])
+        self.assertEqual(result["count"], 36)
+
+    async def test_deep_progress_dry_run_does_not_claim_deletions(self):
+        channel = self._channel(self._message(8), self._message(20))
+        with self.assertLogs("test-purge", level="INFO") as logs:
+            result = await self._purge(channel, deep_clean=True, dry_run=True)
+        progress = [line for line in logs.output if "— deep clean " in line]
+        self.assertEqual(len(progress), 2)
+        self.assertTrue(all("[DRY RUN]" in line for line in progress))
+        self.assertIn("deep clean complete | Would delete: 1", progress[-1])
+        self.assertFalse(any("Deleted:" in line for line in progress))
+        self.assertEqual(result["count"], 2)
+        self.sleep.assert_not_awaited()
+
+    async def test_deep_progress_for_empty_channel_and_disabled_phase(self):
+        with self.assertLogs("test-purge", level="INFO") as logs:
+            await self._purge(self._channel(), deep_clean=True)
+        self.assertTrue(
+            any("deep clean complete | Deleted: 0" in line for line in logs.output)
+        )
+        with self.assertLogs("test-purge", level="INFO") as logs:
+            await self._purge(self._channel())
+        self.assertFalse(any("— deep clean " in line for line in logs.output))
+
+    async def test_deep_progress_failure_reports_partial_count(self):
+        first, second = self._message(20), self._message(21)
+        channel = self._channel(first, second)
+        second.delete.side_effect = self.discord.errors.HTTPException(500)
+        with self.assertLogs("test-purge", level="INFO") as logs:
+            result = await self._purge(channel, deep_clean=True)
+        self.assertEqual(result["count"], 1)
+        self.assertTrue(
+            any("deep clean stopped | Deleted: 1" in line for line in logs.output)
+        )
+        self.assertFalse(any("deep clean complete" in line for line in logs.output))
+
+    async def test_deep_progress_cancellation_reports_partial_count(self):
+        first, second = self._message(20), self._message(21)
+        channel = self._channel(first, second)
+        second.delete.side_effect = asyncio.CancelledError()
+        with self.assertLogs("test-purge", level="INFO") as logs:
+            with self.assertRaises(asyncio.CancelledError):
+                await self._purge(channel, deep_clean=True)
+        self.assertTrue(
+            any("deep clean cancelled | Deleted: 1" in line for line in logs.output)
+        )
+        self.assertFalse(any("deep clean complete" in line for line in logs.output))
+
+    async def test_deep_progress_cancellation_during_retry_wait(self):
+        first, second = self._message(20), self._message(21)
+        channel = self._channel(first, second)
+        second.delete.side_effect = self.discord.errors.HTTPException(429, 31)
+
+        async def cancel_wait(seconds):
+            if seconds == 31:
+                raise asyncio.CancelledError()
+
+        self.sleep.side_effect = cancel_wait
+        with self.assertLogs("test-purge", level="INFO") as logs:
+            with self.assertRaises(asyncio.CancelledError):
+                await self._purge(channel, deep_clean=True)
+        self.assertTrue(
+            any("deep clean cancelled | Deleted: 1" in line for line in logs.output)
+        )
+        self.assertFalse(any("deep clean complete" in line for line in logs.output))
+
+    async def test_deep_progress_after_rate_limit_wait_preserves_counts(self):
+        clock = [0.0]
+
+        async def advance(seconds):
+            clock[0] += seconds
+
+        self.sleep.side_effect = advance
+        first, second = self._message(20), self._message(21)
+        channel = self._channel(first, second)
+        delete_second = second.delete.side_effect
+
+        async def retry_delete():
+            if second.delete.await_count == 1:
+                raise self.discord.errors.HTTPException(429, 31)
+            delete_second()
+
+        second.delete.side_effect = retry_delete
+        with patch.object(self.cleanup, "monotonic", side_effect=lambda: clock[0]):
+            with self.assertLogs("test-purge", level="INFO") as logs:
+                result = await self._purge(channel, deep_clean=True)
+        running = [line for line in logs.output if "deep clean running" in line]
+        self.assertEqual(len(running), 1)
+        self.assertIn("Deleted: 1 | Elapsed: 32s | Rate limits: 1", running[0])
+        self.assertTrue(
+            any("deep clean complete | Deleted: 2" in line for line in logs.output)
+        )
+        self.assertEqual(result["count"], 2)
+        self.assertEqual(result["rate_limits"], 1)
+
     async def test_bulk_delete_respects_retention_and_fourteen_day_boundary(self):
         recent, boundary, first, second, old = [
             self._message(age) for age in (3, 7, 8, 10, 14)

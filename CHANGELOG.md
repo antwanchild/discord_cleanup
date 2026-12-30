@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [v5.12.4] - 2026-12-30
+
+### Fixed
+
+- Show deep-clean start, periodic progress, and completion or partial-stop details in logs so long-running channel cleanup no longer appears idle.
+
 ## [v5.12.3] - 2026-12-29
 
 ### Fixed

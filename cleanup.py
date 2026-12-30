@@ -1,6 +1,7 @@
 import asyncio
 import os
 import discord
+from time import monotonic
 from datetime import datetime, timezone, timedelta
 
 import config as cfg
@@ -318,14 +319,38 @@ async def purge_channel(
     )
 
     error = None
+    deep_started = None
+    deep_initial_total = 0
+    last_deep_progress = 0.0
+
+    def log_deep_progress(status="running", *, force=False):
+        nonlocal last_deep_progress
+        if deep_started is None:
+            return
+        now = monotonic()
+        if not force and now - last_deep_progress < 30:
+            return
+        last_deep_progress = now
+        count_label = "Would delete" if dry_run else "Deleted"
+        log.info(
+            f"{'[DRY RUN] ' if dry_run else ''}#{channel.name} — deep clean {status}"
+            f" | {count_label}: {total_deleted - deep_initial_total}"
+            f" | Elapsed: {int(now - deep_started)}s"
+            f" | Rate limits: {rate_limit_count}"
+        )
+
     # Real deletion re-reads the remaining messages after each batch. Dry runs
     # advance a message cursor instead, since they leave history unchanged.
     for phase, before, limit in (
         ("bulk delete", cutoff, 100),
         ("deep clean", min(cutoff, bulk_cutoff), 50),
     ):
-        if phase == "deep clean" and not deep_clean:
-            continue
+        if phase == "deep clean":
+            if not deep_clean:
+                continue
+            deep_started = monotonic()
+            deep_initial_total = total_deleted
+            log_deep_progress("started", force=True)
         while True:
             try:
                 messages = []
@@ -333,6 +358,8 @@ async def purge_channel(
                     if phase == "bulk delete" and msg.created_at <= bulk_cutoff:
                         break
                     messages.append(msg)
+                    if phase == "deep clean":
+                        log_deep_progress()
                 if not messages:
                     break
 
@@ -356,12 +383,16 @@ async def purge_channel(
                         ):
                             oldest_message_date = msg.created_at
                         await asyncio.sleep(1.0)
+                        log_deep_progress()
                     await asyncio.sleep(2)
 
+                if phase == "deep clean":
+                    log_deep_progress()
                 batch_oldest = min(msg.created_at for msg in messages)
                 if oldest_message_date is None or batch_oldest < oldest_message_date:
                     oldest_message_date = batch_oldest
             except asyncio.CancelledError:
+                log_deep_progress("cancelled", force=True)
                 log.info(f"#{channel.name} — task cancelled during {phase}")
                 raise
             except discord.Forbidden:
@@ -374,16 +405,25 @@ async def purge_channel(
                     log.warning(
                         f"#{channel.name} — rate limited during {phase}, retrying in {retry_after:.1f}s"
                     )
-                    await asyncio.sleep(retry_after)
+                    try:
+                        await asyncio.sleep(retry_after)
+                    except asyncio.CancelledError:
+                        log_deep_progress("cancelled", force=True)
+                        log.info(f"#{channel.name} — task cancelled during {phase}")
+                        raise
+                    if phase == "deep clean":
+                        log_deep_progress()
                     continue
                 error = f"HTTP error during {phase}: {exc}"
                 break
+        if phase == "deep clean":
+            log_deep_progress("stopped" if error else "complete", force=True)
         if error:
             log.error(f"#{channel.name} — {error}")
             break
 
     log.info(
-        f"{'[DRY RUN] ' if dry_run else ''}#{channel.name} — complete | Total: {total_deleted} | Rate limits: {rate_limit_count}"
+        f"{'[DRY RUN] ' if dry_run else ''}#{channel.name} — {'stopped' if error else 'complete'} | Total: {total_deleted} | Rate limits: {rate_limit_count}"
     )
     return {
         "count": total_deleted if total_deleted or not error else -1,
